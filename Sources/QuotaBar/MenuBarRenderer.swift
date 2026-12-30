@@ -373,7 +373,6 @@ enum MenuBarRenderer {
                 : graphicsCtx
             NSGraphicsContext.current = flippedCtx
             let cg = flippedCtx.cgContext
-            cg.scaleBy(x: scale, y: scale)
             if flipped {
                 cg.translateBy(x: 0, y: size.height)
                 cg.scaleBy(x: 1, y: -1)
