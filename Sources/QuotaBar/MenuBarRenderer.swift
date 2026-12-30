@@ -18,6 +18,7 @@ enum MenuBarRenderer {
         }
 
         let style: MenuBarStyle
+        let language: AppLanguage
         let isDarkBar: Bool
         let isLoading: Bool
         let items: [AccountSig]
@@ -73,6 +74,7 @@ enum MenuBarRenderer {
 
         let sig = RenderSignature(
             style: store.menuBarStyle,
+            language: language,
             isDarkBar: isDarkBar,
             isLoading: store.isLoading && snapshot == nil,
             items: itemSigs,
@@ -125,26 +127,22 @@ enum MenuBarRenderer {
                     )
                 }
             }
-        }
-
-        button.toolTip = buildTooltip(
-            accounts: accounts,
-            displayMode: store.displayMode,
-            warningThreshold: warningThreshold,
-            now: now,
-            isLoading: store.isLoading && snapshot == nil,
-            error: store.errorMessage,
-            language: language
-        )
-        button.setAccessibilityLabel(
-            buildAccessibilityLabel(
-                accounts: accounts,
-                displayMode: store.displayMode,
-                warningThreshold: warningThreshold,
-                now: now,
-                language: language
+            // Avoid mutating NSStatusBarButton.toolTip dynamically: AppKit's NSToolTipManager
+            // can orphan/stick status-bar tooltip windows on screen for background accessory apps.
+            // Keep VoiceOver accessibility label up to date inside the signature guard instead.
+            if button.toolTip != nil {
+                button.toolTip = nil
+            }
+            button.setAccessibilityLabel(
+                buildAccessibilityLabel(
+                    accounts: accounts,
+                    displayMode: store.displayMode,
+                    warningThreshold: warningThreshold,
+                    now: now,
+                    language: language
+                )
             )
-        )
+        }
     }
 
     /// Renders official provider logos (Claude, Claude 2, Codex/OpenAI, Antigravity)
@@ -623,47 +621,6 @@ enum MenuBarRenderer {
             ))
         }
         return result
-    }
-
-    private static func buildTooltip(
-        accounts: [AccountUsage],
-        displayMode: QuotaDisplayMode,
-        warningThreshold: Int,
-        now: Date,
-        isLoading: Bool,
-        error: String?,
-        language: AppLanguage
-    ) -> String {
-        if accounts.isEmpty {
-            if let error { return "QuotaBar — \(error)" }
-            return isLoading ? L10n.menuTooltipLoading(language) : L10n.menuTooltipEmpty(language)
-        }
-        let lines = accounts.map { account -> String in
-            guard let win = account.primaryWindow else {
-                return L10n.menuTooltipUnavailable(name: account.displayName, language)
-            }
-            let pct = displayMode == .used
-                ? QuotaFormatter.percent(win.usedPercent)
-                : QuotaFormatter.percent(win.remainingPercent)
-            let reset = QuotaFormatter.countdown(
-                until: win.resetsAt,
-                now: now,
-                hasMalformedTimestamp: win.hasMalformedResetTimestamp,
-                language: language
-            )
-            let badge = account.worstSeverity(warningRemainingThreshold: warningThreshold, at: now)
-                .badgeLabel(in: language)
-            return L10n.menuTooltipAccount(
-                name: account.displayName,
-                pct: pct,
-                isUsed: displayMode == .used,
-                reset: reset,
-                bankCount: account.resetCredits?.availableCount,
-                severityBadge: badge,
-                language
-            )
-        }
-        return lines.joined(separator: "\n")
     }
 
     private static func buildAccessibilityLabel(
