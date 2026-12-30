@@ -1,63 +1,157 @@
 # QuotaBar
 
-App nativo e leve para **macOS (Swift 6 + SwiftUI + AppKit)** para acompanhar em tempo real os limites, o ritmo de consumo, o banco de reset semanal e a atividade dos últimos 7 dias das suas assinaturas de IA (**Claude**, **Codex / OpenAI** e **Antigravity**) direto na **barra de menu** ou em um **painel flutuante compacto**.
+A lightweight native **macOS** menu bar and compact floating HUD app (**Swift 6 + SwiftUI + AppKit**) to monitor real-time AI subscription limits, rolling window pace, weekly reset banks, and 7-day usage across **Claude**, **OpenAI Codex**, and **Google Antigravity**.
 
 <p align="center">
-  <img src="docs/screenshots/menubar-dark.png" height="36" alt="QuotaBar na barra de menu do macOS" />
+  <img src="docs/screenshots/menubar-dark.png" height="36" alt="QuotaBar in the macOS menu bar" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/limits-dark.png" width="260" alt="QuotaBar — Limites (Modo Escuro)" />
+  <img src="docs/screenshots/limits-dark.png" width="260" alt="QuotaBar — Limits (Dark Mode)" />
   &nbsp;
-  <img src="docs/screenshots/limits-light.png" width="260" alt="QuotaBar — Limites (Modo Claro)" />
+  <img src="docs/screenshots/limits-light.png" width="260" alt="QuotaBar — Limits (Light Mode)" />
   &nbsp;
-  <img src="docs/screenshots/weekly-dark.png" width="260" alt="QuotaBar — Atividade 7 dias" />
+  <img src="docs/screenshots/weekly-dark.png" width="260" alt="QuotaBar — 7-Day Activity" />
 </p>
 
-## Recursos
-- **Barra de menu com logos oficiais (zero cliques):** exibe os ícones oficiais de **Claude** (com índice `1`/`2` para múltiplas contas), **OpenAI / Codex** e **Antigravity** ao lado do percentual em tempo real — também configurável para micro-barras ou texto compacto.
-- **Alerta amarelo configurável:** destaque automático em amarelo quando o saldo restante cai até o limiar escolhido (`5%`, `10%`, `15%` ou `20%` restante, padrão `20%`) e vermelho quando crítico/esgotado.
-- **Banco de reset semanal (*Reset Bank*):** exibe automaticamente os créditos de reset manual reportados pela conta (`resetCredits`, incluindo validade quando disponível).
-- **Window Pace Tick:** marcador vertical fino sobre cada barra indicando quanto tempo da janela (`5h` ou `7d`) já passou — permite identificar em 1 segundo se o consumo está dentro ou acima do ritmo até o reset.
-- **Painel flutuante compacto + Popover:** acompanhe múltiplas contas com rolagem automática em telas menores, botão de fixar sempre no topo (*pin*), modo compacto/detalhado e alternância `% Restante` / `% Usado`.
-- **Multilíngue automático (EN / PT / ES):** acompanha automaticamente o idioma do macOS (`English`, `Português`, `Español`), com opção de troca manual no menu do rodapé.
-- **Aba `7 dias`:** totais de tokens, equivalente de API, economia de cache, barras diárias (UTC) e divisão por provedor.
+## Highlights
+- **Zero-click macOS menu bar:** Official vector brand marks for **Claude** (with `1`/`2` disambiguation badges for multi-account setups), **OpenAI (Codex)**, and **Google Antigravity** alongside live percentages — also switchable to compact micro-bars or text mode.
+- **Configurable yellow warning threshold:** Highlights accounts in amber at or below `5%`, `10%`, `15%`, or `20%` remaining (default `≤ 20%`), and red when critical/exhausted.
+- **Window Pace Tick:** A vertical tick mark on every quota bar shows the exact elapsed percentage of the rolling `5h` or `7d` window so you can tell in one glance whether you are spending under or over pace.
+- **Weekly Reset Bank:** Displays banked manual reset credits reported by the provider (`resetCredits.availableCount` and `nextExpiresAt` expiry when present).
+- **Compact Floating HUD + Popover:** Pin always-on-top, switch between Detailed and Compact views, toggle `% Left` vs `% Used`, and inspect 7-day token/API-equivalent activity.
+- **Automatic Localization:** Follows macOS system language across **English**, **Português**, and **Español** (with manual override in the footer menu).
+- **Ultra-lightweight:** `~0.0%` idle CPU, `~0.2%` RAM, 15s UI clock automatically suspended when hidden, and instant wake-from-sleep refresh.
 
-## Comportamento documentado & privacidade
-- **Sem chamadas de rede próprias:** o código Swift do QuotaBar não importa `URLSession` e não faz requisições diretas a `claude.ai`, `chatgpt.com` ou APIs internas de provedores.
-- **Sem leitura de credenciais:** o app não lê cookies do navegador, Keychain, tokens OAuth ou arquivos de sessão privados, e executa subprocessos com ambiente sanitizado (allowlist).
-- **Apenas CLIs oficiais locais:**
-  - **Padrão:** invoca somente `t3 usage limits` (que, conforme [documentado pelo T3 Code](https://t3.codes/docs/usage#read-usage-from-the-cli), lê o cache local do servidor sem disparar refresh no provedor nem consumir resets) e `t3 usage tokens` (estatísticas locais de 7 dias).
-  - **Fallback opcional (desativado por padrão):** se habilitado explicitamente no menu do rodapé e o servidor local do T3 estiver offline, pode consultar o subcomando oficial somente leitura `agy usage --json` ([documentação do Antigravity CLI](https://antigravity.google/docs/cli/commands/usage/)).
+---
 
-## Requisitos
-- macOS 14+ (Sonoma ou superior)
-- Swift 6 / Xcode Command Line Tools
-- [T3 Code](https://t3.codes) em execução localmente (ou `agy` CLI autenticado caso habilite o fallback opcional)
+## How Subscriptions & Quotas Are Read (Architecture & ToS Safety)
 
-## Como compilar e executar
+QuotaBar is designed so it **never** scrapes web UIs, **never** touches browser cookies/Keychain/OAuth tokens, and **never** makes direct HTTP requests to Anthropic, OpenAI, or Google (the Swift targets do not even import `URLSession`).
 
-```bash
-# Rodar testes unitários (incluindo regressão de subprocessos, parsers e thresholds)
+### 1. Primary Source — T3 Code Local CLI (Default)
+QuotaBar runs T3 Code's official local CLI commands using a non-blocking, byte-capped, sanitized-environment subprocess runner (`SubprocessRunner`):
+
+1. **Subscription limits & reset banks:**
+   ```sh
+   t3 usage limits
+   ```
+   - Per [T3 Code's CLI documentation](https://t3.codes/docs/usage#read-usage-from-the-cli), this reads **cached** subscription limits from the running local T3 Code server. It **never triggers extra provider polling** and **never consumes resets**.
+   - Automatically discovers every account configured in T3 Code (e.g., `Claude 1`, `Claude 2`, `Codex`, `Antigravity`), including:
+     - `driver` (`claudeAgent`, `codex`, `antigravity`), `displayName`, `email`, `plan`
+     - `limits.checkedAt` (used to detect stale cache)
+     - `limits.windows[]` (`id`, `kind`, `label`, `usedPercent`, `remainingPercent`, `resetsAt`, `windowDurationMins`)
+     - `limits.resetCredits` (`availableCount`, `nextExpiresAt`)
+   - Binary resolution checks `$HOME/.t3/bin/t3`, `$HOME/.local/bin/t3`, `/opt/homebrew/bin/t3`, `/usr/local/bin/t3`, and `/usr/bin/t3`.
+
+2. **7-day token & API-equivalent cost breakdown:**
+   ```sh
+   t3 usage tokens --since YYYY-MM-DD --until YYYY-MM-DD
+   ```
+   - Reads local per-day UTC token buckets (`uncachedInputTokens`, `cachedInputTokens`, `cacheCreationTokens`, `outputTokens`, `costUsd`, `cacheSavingsUsd`) across the last 7 UTC days.
+
+### 2. Optional Fallback — Antigravity CLI (Opt-In, Disabled by Default)
+- If enabled explicitly in the footer menu (**Advanced → Antigravity CLI fallback if T3 offline**) and the local T3 Code server is unreachable, QuotaBar can run:
+  ```sh
+  agy usage --json
+  ```
+- Parses the official `status` / `command.data.groups[].buckets[]` (`remaining_fraction`, `reset_time`, `window_duration_mins`) response documented at [antigravity.google/docs/cli/commands/usage](https://antigravity.google/docs/cli/commands/usage/).
+- Kept **off by default** so QuotaBar never polls external provider endpoints automatically if T3 Code is closed.
+
+### 3. Multi-Account Setup (e.g., Two Claude Accounts)
+QuotaBar automatically lists and numbers every account returned by `t3 usage limits`. To track two Claude subscriptions simultaneously, configure a second Claude provider instance in T3 Code (for example, `Claude 2` with an isolated `CLAUDE_CONFIG_DIR` such as `~/.claude-2`) — QuotaBar will automatically render `Claude 1` and `Claude 2` with `①` / `②` menu bar badges.
+
+---
+
+## Requirements
+- **macOS 14.0+** (Sonoma or newer)
+- **Swift 6** / Xcode Command Line Tools (`xcode-select --install`)
+- **[T3 Code](https://t3.codes)** installed and running with at least one connected provider account
+
+---
+
+## Installation (Manual or via Coding Agent)
+
+> **For AI Agents (Claude Code, Codex, Antigravity):** See [`AGENTS.md`](AGENTS.md) for the concise, step-by-step agent runbook.
+
+### 1. Verify prerequisites
+```sh
+swift --version
+which t3 || ls -l "$HOME/.t3/bin/t3"
+t3 usage limits
+```
+If `t3 usage limits` fails, make sure **T3 Code** is open and has at least one provider signed in under **Settings → Providers**.
+
+### 2. Clone, test, build, and install to `/Applications`
+```sh
+mkdir -p "$HOME/Developer/projects"
+git clone https://github.com/antoniofulg/quotabar.git "$HOME/Developer/projects/quotabar"
+cd "$HOME/Developer/projects/quotabar"
+
+# Run unit & subprocess resilience tests
 swift test
 
-# Compilar, assinar e empacotar dist/QuotaBar.app (com ícone nativo .icns)
+# Build release binary, generate AppIcon.icns, bundle & codesign
 ./scripts/bundle-app.sh
 
-# Abrir o app
-open dist/QuotaBar.app
+# Install into /Applications
+pkill -x QuotaBar 2>/dev/null || true
+rm -rf /Applications/QuotaBar.app
+cp -R dist/QuotaBar.app /Applications/QuotaBar.app
+codesign --verify --deep --strict /Applications/QuotaBar.app
 ```
 
-Para instalar na pasta `/Applications`:
+### 3. Add CLI launcher & launch
+```sh
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/quotabar" <<'EOF'
+#!/bin/sh
+exec open /Applications/QuotaBar.app "$@"
+EOF
+chmod +x "$HOME/.local/bin/quotabar"
 
-```bash
-cp -R dist/QuotaBar.app /Applications/
+open /Applications/QuotaBar.app
 ```
 
-## Arquitetura
-- `Sources/QuotaBarCore`: modelos (`Sendable`), executor assíncrono não bloqueante de subprocessos (`SubprocessRunner` com drenagem concorrente de `stdout`/`stderr`, limite de bytes, `SIGTERM → SIGKILL` e cancelamento cooperativo), parsers JSON, cálculo de ritmo e formatadores.
-- `Sources/QuotaBar`: app nativo SwiftUI + AppKit (`NSStatusItem`, `NSPopover`, `NSPanel` flutuante, logos vetoriais oficiais em SwiftUI `Path`, suspensão do timer quando oculto e refresh ao acordar do sleep).
-- `Tests/QuotaBarCoreTests`: suite de testes unitários com Swift Testing.
+### 4. Verify running health
+```sh
+sleep 3
+PID=$(pgrep -x QuotaBar | head -n 1)
+ps -p "$PID" -o pid,pcpu,pmem,rss,comm
+```
+Expected: `QuotaBar` running from `/Applications/QuotaBar.app/Contents/MacOS/QuotaBar` with near `0%` idle CPU and ~`0.2%` RAM.
 
-## Licença
+### 5. Optional: Launch at login
+Open macOS Login Items and add `QuotaBar`:
+```sh
+open "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
+```
+
+---
+
+## Updating
+```sh
+cd "$HOME/Developer/projects/quotabar"
+git pull
+swift test
+./scripts/bundle-app.sh
+pkill -x QuotaBar 2>/dev/null || true
+rm -rf /Applications/QuotaBar.app
+cp -R dist/QuotaBar.app /Applications/QuotaBar.app
+codesign --verify --deep --strict /Applications/QuotaBar.app
+open /Applications/QuotaBar.app
+```
+
+## CLI Flags & Preferences
+- Launch menu-bar-only (no initial floating HUD): `open -a /Applications/QuotaBar.app --args --menubar-only`
+- Render sanitized documentation snapshots: `./dist/QuotaBar.app/Contents/MacOS/QuotaBar --snapshot out.png [--light] [--weekly] [--compact] [--menubar-preview] [--lang en|pt|es]`
+- Preferences are stored in `UserDefaults` under bundle ID `dev.quotabar.app` (`refreshIntervalSeconds`, `displayMode`, `compactMode`, `menuBarStyle`, `floatingOnTop`, `warningRemainingThreshold`, `languagePreference`, `allowAgyFallback`).
+
+## Project Structure
+- `Sources/QuotaBarCore`: `Sendable` data models, `SubprocessRunner` (concurrent non-blocking `stdout`/`stderr` draining, byte caps, `SIGTERM → SIGKILL` escalation, cooperative cancellation), JSON parsers (`T3LimitsParser`, `T3TokensParser`, `AgyUsageParser`), localization (`EN`/`PT`/`ES`), and formatters.
+- `Sources/QuotaBar`: Native SwiftUI + AppKit app (`NSStatusItem`, 2x pre-rasterized official provider logos, `NSPopover`, floating `NSPanel`, wake handling, idle clock suspension).
+- `Tests/QuotaBarCoreTests`: Swift Testing unit & subprocess regression suite.
+- `scripts/bundle-app.sh`: Release build, `.icns` icon generator, `Info.plist`, and ad-hoc codesign + strict verification.
+
+## License
 [MIT](LICENSE)
