@@ -38,7 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var floatingPanel: NSPanel?
-    private var buttonAppearanceObservation: NSKeyValueObservation?
+    private var appAppearanceObservation: NSKeyValueObservation?
+    private var lastObservedIsDark: Bool?
     private var wakeObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -53,12 +54,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             self?.floatingPanel?.level = floating ? .floating : .normal
         }
 
-        if let button = statusItem?.button {
-            buttonAppearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-                Task { @MainActor in
-                    MenuBarRenderer.invalidateCache()
-                    self?.updateStatusButton()
-                }
+        lastObservedIsDark = NSApp.effectiveAppearance.isDark
+        appAppearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let nowDark = NSApp.effectiveAppearance.isDark
+                guard nowDark != self.lastObservedIsDark else { return }
+                self.lastObservedIsDark = nowDark
+                MenuBarRenderer.invalidateCache()
+                self.updateStatusButton()
             }
         }
 
@@ -86,8 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
         }
-        buttonAppearanceObservation?.invalidate()
-        buttonAppearanceObservation = nil
+        appAppearanceObservation?.invalidate()
+        appAppearanceObservation = nil
         store.stop()
     }
 

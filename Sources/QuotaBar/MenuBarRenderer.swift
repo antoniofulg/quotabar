@@ -257,8 +257,11 @@ enum MenuBarRenderer {
             overflowAttr = nil
         }
 
-        let image = NSImage(size: NSSize(width: ceil(totalWidth), height: height), flipped: true) { _ in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+        let image = rasterizeMenuBarImage(
+            size: NSSize(width: ceil(totalWidth), height: height),
+            flipped: true,
+            isTemplate: false
+        ) { ctx in
             var cursorX = padX
 
             for (idx, item) in layouts.enumerated() {
@@ -330,10 +333,58 @@ enum MenuBarRenderer {
                 let sz = overflowAttr.size()
                 overflowAttr.draw(at: NSPoint(x: cursorX, y: (height - sz.height) / 2.0 - 0.5))
             }
-            return true
         }
 
-        image.isTemplate = false
+        return image
+    }
+
+    /// Pre-rasterizes into a 2x Retina NSBitmapImageRep so macOS menu bar replicants
+    /// blit a tiny cached bitmap instead of re-invoking CoreGraphics vector drawing.
+    private static func rasterizeMenuBarImage(
+        size: NSSize,
+        flipped: Bool,
+        isTemplate: Bool,
+        draw: (CGContext) -> Void
+    ) -> NSImage {
+        let scale: CGFloat = 2.0
+        let pixelsW = max(1, Int(ceil(size.width * scale)))
+        let pixelsH = max(1, Int(ceil(size.height * scale)))
+
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelsW,
+            pixelsHigh: pixelsH,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            return NSImage(size: size)
+        }
+        rep.size = size
+
+        NSGraphicsContext.saveGraphicsState()
+        if let graphicsCtx = NSGraphicsContext(bitmapImageRep: rep) {
+            let flippedCtx = flipped
+                ? NSGraphicsContext(cgContext: graphicsCtx.cgContext, flipped: true)
+                : graphicsCtx
+            NSGraphicsContext.current = flippedCtx
+            let cg = flippedCtx.cgContext
+            cg.scaleBy(x: scale, y: scale)
+            if flipped {
+                cg.translateBy(x: 0, y: size.height)
+                cg.scaleBy(x: 1, y: -1)
+            }
+            draw(cg)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        image.isTemplate = isTemplate
         return image
     }
 
@@ -438,7 +489,11 @@ enum MenuBarRenderer {
         let totalWidth = horizontalPadding * 2 + CGFloat(barCount) * barWidth + CGFloat(max(barCount - 1, 0)) * gap
 
         let hasAlert = specs.contains { $0.severity >= .caution }
-        let image = NSImage(size: NSSize(width: totalWidth, height: height), flipped: false) { _ in
+        return rasterizeMenuBarImage(
+            size: NSSize(width: totalWidth, height: height),
+            flipped: false,
+            isTemplate: !hasAlert
+        ) { _ in
             if specs.isEmpty {
                 let placeholderColor = isDarkBar
                     ? NSColor.white.withAlphaComponent(0.45)
@@ -450,7 +505,7 @@ enum MenuBarRenderer {
                     let rect = NSRect(x: x, y: bottomY, width: barWidth, height: h)
                     NSBezierPath(roundedRect: rect, xRadius: 1.5, yRadius: 1.5).fill()
                 }
-                return true
+                return
             }
 
             for (idx, spec) in specs.enumerated() {
@@ -486,11 +541,7 @@ enum MenuBarRenderer {
                     NSBezierPath(roundedRect: dotRect, xRadius: 1.25, yRadius: 1.25).fill()
                 }
             }
-            return true
         }
-
-        image.isTemplate = !hasAlert
-        return image
     }
 
     private static func renderCompactText(
