@@ -413,20 +413,38 @@ enum MenuBarRenderer {
             let cgPath = AntigravityLogoShape().path(in: rect).cgPath
             ctx.addPath(cgPath)
             ctx.clip(using: .evenOdd)
-            let colors = [
-                NSColor(srgbRed: 0.259, green: 0.522, blue: 0.957, alpha: 1.0).cgColor,
-                NSColor(srgbRed: 0.204, green: 0.659, blue: 0.325, alpha: 1.0).cgColor,
-                NSColor(srgbRed: 0.984, green: 0.737, blue: 0.020, alpha: 1.0).cgColor,
-                NSColor(srgbRed: 0.918, green: 0.263, blue: 0.208, alpha: 1.0).cgColor,
-            ] as CFArray
-            let locations: [CGFloat] = [0.0, 0.38, 0.70, 1.0]
-            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) {
-                ctx.drawLinearGradient(
-                    gradient,
-                    start: CGPoint(x: rect.minX, y: rect.maxY),
-                    end: CGPoint(x: rect.maxX, y: rect.minY),
-                    options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
-                )
+
+            // Base Google Blue (#3186FF) for both bottom legs & lower arch
+            ctx.setFillColor(NSColor(srgbRed: 0.192, green: 0.525, blue: 1.000, alpha: 1.0).cgColor)
+            ctx.fill(rect)
+
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let r = max(rect.width, rect.height)
+            let blobs: [(CGPoint, CGFloat, NSColor)] = [
+                // Green (#00B95C) on mid-left
+                (CGPoint(x: rect.minX + rect.width * 0.20, y: rect.minY + rect.height * 0.44), r * 0.54,
+                 NSColor(srgbRed: 0.000, green: 0.725, blue: 0.361, alpha: 1.0)),
+                // Yellow (#FBBC04) on upper-left apex
+                (CGPoint(x: rect.minX + rect.width * 0.44, y: rect.minY + rect.height * 0.14), r * 0.44,
+                 NSColor(srgbRed: 0.984, green: 0.737, blue: 0.016, alpha: 1.0)),
+                // Red (#FC413D) on top-right crest
+                (CGPoint(x: rect.minX + rect.width * 0.74, y: rect.minY + rect.height * 0.22), r * 0.54,
+                 NSColor(srgbRed: 0.988, green: 0.255, blue: 0.239, alpha: 1.0)),
+            ]
+
+            for (center, radius, color) in blobs {
+                let colors = [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray
+                let locations: [CGFloat] = [0.0, 1.0]
+                if let grad = CGGradient(colorsSpace: colorSpace, colors: colors, locations: locations) {
+                    ctx.drawRadialGradient(
+                        grad,
+                        startCenter: center,
+                        startRadius: 0,
+                        endCenter: center,
+                        endRadius: radius,
+                        options: []
+                    )
+                }
             }
 
         case .other:
@@ -444,8 +462,8 @@ enum MenuBarRenderer {
                 : NSColor(srgbRed: 0.753, green: 0.345, blue: 0.212, alpha: 1.0)
         case .codex:
             return dark
-                ? NSColor(srgbRed: 0.145, green: 0.765, blue: 0.600, alpha: 1.0)
-                : NSColor(srgbRed: 0.055, green: 0.518, blue: 0.396, alpha: 1.0)
+                ? NSColor(srgbRed: 0.955, green: 0.960, blue: 0.975, alpha: 1.0) // OpenAI monochrome white
+                : NSColor(srgbRed: 0.078, green: 0.082, blue: 0.094, alpha: 1.0) // OpenAI monochrome black
         case .antigravity:
             return dark
                 ? NSColor(srgbRed: 0.298, green: 0.553, blue: 0.980, alpha: 1.0)

@@ -103,8 +103,14 @@ enum Palette {
 
     static let codexAccent = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.isDark
-            ? NSColor(srgbRed: 0.114, green: 0.729, blue: 0.569, alpha: 1.0) // #1DBA91
-            : NSColor(srgbRed: 0.055, green: 0.518, blue: 0.396, alpha: 1.0)
+            ? NSColor(srgbRed: 0.945, green: 0.953, blue: 0.969, alpha: 1.0) // Authentic OpenAI monochrome white in Dark Mode
+            : NSColor(srgbRed: 0.078, green: 0.082, blue: 0.094, alpha: 1.0) // Authentic OpenAI monochrome black in Light Mode
+    })
+
+    static let codexBarAccent = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.isDark
+            ? NSColor(srgbRed: 0.780, green: 0.804, blue: 0.855, alpha: 1.0)
+            : NSColor(srgbRed: 0.220, green: 0.235, blue: 0.275, alpha: 1.0)
     })
 
     static let antigravityAccent = Color(nsColor: NSColor(name: nil) { appearance in
@@ -154,22 +160,48 @@ enum Palette {
     static func providerAccent(_ driver: ProviderDriver) -> Color {
         switch driver {
         case .claudeAgent: return claudeAccent
-        case .codex: return codexAccent
+        case .codex: return codexBarAccent
         case .antigravity: return antigravityAccent
         case .other: return secondaryText
         }
     }
+}
 
-    static let antigravityGradient = LinearGradient(
-        colors: [
-            Color(red: 0.259, green: 0.522, blue: 0.957), // #4285F4 Google Blue
-            Color(red: 0.204, green: 0.659, blue: 0.325), // #34A853 Google Green
-            Color(red: 0.984, green: 0.737, blue: 0.020), // #FBBC05 Google Yellow
-            Color(red: 0.918, green: 0.263, blue: 0.208), // #EA4335 Google Red
-        ],
-        startPoint: .bottomLeading,
-        endPoint: .topTrailing
-    )
+/// Authentic Google Antigravity 4-color mesh (Blue bottom legs, Green left, Yellow apex, Red top-right),
+/// matching official Google Antigravity brand geometry.
+struct AntigravityColorFill: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let r = max(w, h)
+            ZStack {
+                Color(red: 0.192, green: 0.525, blue: 1.000) // #3186FF Google Blue base (legs + lower arch)
+
+                RadialGradient(
+                    colors: [Color(red: 0.000, green: 0.725, blue: 0.361), .clear], // #00B95C Green (left)
+                    center: UnitPoint(x: 0.20, y: 0.44),
+                    startRadius: 0,
+                    endRadius: r * 0.52
+                )
+
+                RadialGradient(
+                    colors: [Color(red: 0.984, green: 0.737, blue: 0.016), .clear], // #FBBC04 Yellow (upper-left apex)
+                    center: UnitPoint(x: 0.44, y: 0.14),
+                    startRadius: 0,
+                    endRadius: r * 0.42
+                )
+
+                RadialGradient(
+                    colors: [Color(red: 0.988, green: 0.255, blue: 0.239), .clear], // #FC413D Red (top-right crest)
+                    center: UnitPoint(x: 0.74, y: 0.22),
+                    startRadius: 0,
+                    endRadius: r * 0.52
+                )
+            }
+        }
+        .mask(AntigravityLogoShape().fill(style: FillStyle(eoFill: true)))
+    }
 }
 
 extension NSAppearance {
@@ -201,8 +233,8 @@ struct ProviderGlyph: View {
     private var badgeBackground: Color {
         switch driver {
         case .claudeAgent: return Palette.claudeAccent.opacity(0.14)
-        case .codex: return Palette.codexAccent.opacity(0.13)
-        case .antigravity: return Palette.antigravityAccent.opacity(0.13)
+        case .codex: return Palette.codexAccent.opacity(0.10)
+        case .antigravity: return Palette.antigravityAccent.opacity(0.12)
         case .other: return Palette.track
         }
     }
@@ -210,8 +242,8 @@ struct ProviderGlyph: View {
     private var badgeStroke: Color {
         switch driver {
         case .claudeAgent: return Palette.claudeAccent.opacity(0.24)
-        case .codex: return Palette.codexAccent.opacity(0.24)
-        case .antigravity: return Palette.antigravityAccent.opacity(0.24)
+        case .codex: return Palette.codexAccent.opacity(0.18)
+        case .antigravity: return Palette.antigravityAccent.opacity(0.22)
         case .other: return Palette.hairline
         }
     }
@@ -226,8 +258,7 @@ struct ProviderGlyph: View {
             OpenAILogoShape()
                 .fill(Palette.codexAccent, style: FillStyle(eoFill: true))
         case .antigravity:
-            AntigravityLogoShape()
-                .fill(Palette.antigravityGradient, style: FillStyle(eoFill: true))
+            AntigravityColorFill()
         case .other:
             Circle()
                 .stroke(Palette.secondaryText, lineWidth: 1.5)
