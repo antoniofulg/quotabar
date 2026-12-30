@@ -1,0 +1,178 @@
+import Foundation
+
+public enum QuotaFormatter {
+    private static let ptBRLocale = Locale(identifier: "pt_BR")
+    private static let utcTimeZone = TimeZone(secondsFromGMT: 0)!
+
+    public static func percent(_ value: Double) -> String {
+        guard value.isFinite else { return "—" }
+        let clamped = min(max(value, 0), 100)
+        if clamped > 0.001 && clamped < 0.5 {
+            return "<1%"
+        }
+        return "\(Int(clamped.rounded()))%"
+    }
+
+    public static func countdown(
+        until date: Date?,
+        now: Date,
+        hasMalformedTimestamp: Bool = false
+    ) -> String {
+        if hasMalformedTimestamp {
+            return "Reset indisponível"
+        }
+        guard let date else {
+            return "Pronto"
+        }
+        let remaining = date.timeIntervalSince(now)
+        if remaining <= 0 {
+            return "Reiniciando…"
+        }
+        let totalMinutes = Int(min(remaining / 60.0, Double(Int.max / 2)))
+        if totalMinutes < 1 {
+            return "< 1m"
+        }
+        let days = totalMinutes / (24 * 60)
+        let hours = (totalMinutes % (24 * 60)) / 60
+        let minutes = totalMinutes % 60
+
+        if days > 0 {
+            return hours > 0 ? "\(days)d \(hours)h" : "\(days)d"
+        }
+        if hours > 0 {
+            return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
+        }
+        return "\(minutes)m"
+    }
+
+    public static func resetSchedule(
+        for date: Date?,
+        now: Date,
+        timeZone: TimeZone = .current,
+        locale: Locale = Locale(identifier: "pt_BR")
+    ) -> String? {
+        guard let date, date > now else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        calendar.locale = locale
+
+        let hourStyle = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
+            .hour(.twoDigits(amPM: .omitted))
+            .minute(.twoDigits)
+        let clock = date.formatted(hourStyle)
+
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "hoje \(clock)"
+        }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+           calendar.isDate(date, inSameDayAs: tomorrow) {
+            return "amanhã \(clock)"
+        }
+
+        let weekdayStyle = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
+            .weekday(.abbreviated)
+        let weekday = date.formatted(weekdayStyle)
+            .replacingOccurrences(of: ".", with: "")
+            .lowercased()
+        return "\(weekday) \(clock)"
+    }
+
+    public static func relativeAge(from date: Date?, now: Date) -> String {
+        guard let date else { return "—" }
+        let delta = now.timeIntervalSince(date)
+        guard delta.isFinite else { return "—" }
+        let seconds = max(0, Int(min(delta, Double(Int.max / 2))))
+        if seconds < 10 { return "agora" }
+        if seconds < 60 { return "há \(seconds)s" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "há \(minutes)m" }
+        let hours = minutes / 60
+        return "há \(hours)h"
+    }
+
+    public static func compactTokens(_ count: Int) -> String {
+        let absCount = Double(count.magnitude)
+        if absCount >= 1_000_000_000 {
+            return String(format: "%.1fB", absCount / 1_000_000_000).replacingOccurrences(of: ".", with: ",")
+        }
+        if absCount >= 1_000_000 {
+            let m = absCount / 1_000_000
+            if m >= 100 {
+                return "\(Int(m.rounded()))M"
+            }
+            return String(format: "%.1fM", m).replacingOccurrences(of: ".", with: ",")
+        }
+        if absCount >= 1_000 {
+            return "\(Int((absCount / 1_000).rounded()))k"
+        }
+        return "\(count)"
+    }
+
+    public static func usd(_ value: Double) -> String {
+        guard value.isFinite else { return "US$ —" }
+        let safe = max(0, value)
+        if safe >= 1_000_000 {
+            return "US$ " + String(format: "%.1fM", safe / 1_000_000).replacingOccurrences(of: ".", with: ",")
+        }
+        if safe >= 1000 {
+            let rounded = Int(min(safe.rounded(), Double(Int.max / 2)))
+            let formatted = rounded.formatted(
+                IntegerFormatStyle<Int>(locale: ptBRLocale).grouping(.automatic)
+            )
+            return "US$ \(formatted)"
+        }
+        if safe >= 100 {
+            return "US$ \(Int(safe.rounded()))"
+        }
+        return "US$ " + String(format: "%.2f", safe).replacingOccurrences(of: ".", with: ",")
+    }
+
+    public static func shortDayLabel(_ isoDay: String, locale: Locale = Locale(identifier: "pt_BR")) -> String {
+        guard let date = parseUTCDay(isoDay) else {
+            return String(isoDay.suffix(2))
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utcTimeZone
+        calendar.locale = locale
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: utcTimeZone)
+            .weekday(.abbreviated)
+        let raw = date.formatted(style).replacingOccurrences(of: ".", with: "")
+        return raw.prefix(1).uppercased() + raw.dropFirst().lowercased()
+    }
+
+    public static func utcDayString(for date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utcTimeZone
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let y = c.year, let m = c.month, let d = c.day else { return "" }
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    public static func localDayString(for date: Date, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let y = c.year, let m = c.month, let d = c.day else { return "" }
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    public static func parseUTCDay(_ isoDay: String) -> Date? {
+        let parts = isoDay.split(separator: "-")
+        guard parts.count == 3,
+              parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              (1...12).contains(month), (1...31).contains(day) else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utcTimeZone
+        let comps = DateComponents(timeZone: utcTimeZone, year: year, month: month, day: day)
+        guard let date = calendar.date(from: comps) else { return nil }
+        // Verify canonical date (rejects e.g. 2026-02-31)
+        let roundTrip = calendar.dateComponents([.year, .month, .day], from: date)
+        guard roundTrip.year == year, roundTrip.month == month, roundTrip.day == day else {
+            return nil
+        }
+        return date
+    }
+}
