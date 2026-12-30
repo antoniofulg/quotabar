@@ -16,10 +16,17 @@ struct QuotaBarLauncher {
             // preventing accidental publication of real account emails.
             let useDemo = !args.contains("--live")
             let menubarOnly = args.contains("--menubar-preview")
+            let langPref: LanguagePreference
+            if let langIdx = args.firstIndex(of: "--lang"), langIdx + 1 < args.count,
+               let parsed = LanguagePreference(rawValue: args[langIdx + 1].lowercased()) {
+                langPref = parsed
+            } else {
+                langPref = .system
+            }
             if menubarOnly {
                 SnapshotExporter.runMenuBarPreview(outputPath: outputPath, isLight: isLight, demo: useDemo)
             } else {
-                SnapshotExporter.run(outputPath: outputPath, isLight: isLight, tab: tab, compact: compact, demo: useDemo)
+                SnapshotExporter.run(outputPath: outputPath, isLight: isLight, tab: tab, compact: compact, demo: useDemo, languagePreference: langPref)
             }
             return
         }
@@ -118,14 +125,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     private func setupMainMenu() {
+        let lang = store.language
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Atualizar", action: #selector(triggerRefresh), keyEquivalent: "r")
-        appMenu.addItem(withTitle: "Fechar janela", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(withTitle: L10n.refresh(lang), action: #selector(triggerRefresh), keyEquivalent: "r")
+        appMenu.addItem(withTitle: L10n.closeWindow(lang), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Sair do QuotaBar", action: #selector(quitApp), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L10n.quitApp(lang), action: #selector(quitApp), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         NSApp.mainMenu = mainMenu
     }
@@ -186,11 +194,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     private func showContextMenu(from button: NSStatusBarButton) {
+        let lang = store.language
         let menu = NSMenu()
-        menu.addItem(withTitle: "Abrir painel compacto", action: #selector(openFloatingFromMenu), keyEquivalent: "")
-        menu.addItem(withTitle: "Atualizar agora", action: #selector(triggerRefresh), keyEquivalent: "r")
+        menu.addItem(withTitle: L10n.openCompactPanel(lang), action: #selector(openFloatingFromMenu), keyEquivalent: "")
+        menu.addItem(withTitle: L10n.refreshNow(lang), action: #selector(triggerRefresh), keyEquivalent: "r")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Sair do QuotaBar", action: #selector(quitApp), keyEquivalent: "q")
+        menu.addItem(withTitle: L10n.quitApp(lang), action: #selector(quitApp), keyEquivalent: "q")
         statusItem?.menu = menu
         button.performClick(nil)
         statusItem?.menu = nil
@@ -281,7 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
 @MainActor
 enum SnapshotExporter {
-    static func run(outputPath: String, isLight: Bool, tab: AppTab, compact: Bool, demo: Bool) {
+    static func run(outputPath: String, isLight: Bool, tab: AppTab, compact: Bool, demo: Bool, languagePreference: LanguagePreference = .system) {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
 
@@ -291,6 +300,7 @@ enum SnapshotExporter {
         } else {
             store = UsageStore()
         }
+        store.languagePreference = languagePreference
         store.selectedTab = tab
         store.compactMode = compact
 

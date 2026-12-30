@@ -20,6 +20,7 @@ App nativo e leve para **macOS (Swift 6 + SwiftUI + AppKit)** para acompanhar em
 - **Banco de reset semanal (*Reset Bank*):** exibe automaticamente os créditos de reset manual reportados pela conta (`resetCredits`, incluindo validade quando disponível).
 - **Window Pace Tick:** marcador vertical fino sobre cada barra indicando quanto tempo da janela (`5h` ou `7d`) já passou — permite identificar em 1 segundo se o consumo está dentro ou acima do ritmo até o reset.
 - **Painel flutuante compacto + Popover:** acompanhe múltiplas contas com rolagem automática em telas menores, botão de fixar sempre no topo (*pin*), modo compacto/detalhado e alternância `% Restante` / `% Usado`.
+- **Multilíngue automático (EN / PT / ES):** acompanha automaticamente o idioma do macOS (`English`, `Português`, `Español`), com opção de troca manual no menu do rodapé.
 - **Aba `7 dias`:** totais de tokens, equivalente de API, economia de cache, barras diárias (UTC) e divisão por provedor.
 
 ## Comportamento documentado & privacidade

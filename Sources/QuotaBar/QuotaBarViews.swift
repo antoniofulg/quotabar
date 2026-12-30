@@ -53,6 +53,7 @@ private struct HeaderBar: View {
     let onToggleDetach: () -> Void
 
     var body: some View {
+        let lang = store.language
         HStack(spacing: 8) {
             HStack(spacing: 6) {
                 QuotaBarMark()
@@ -76,7 +77,7 @@ private struct HeaderBar: View {
                             store.selectedTab = tab
                         }
                     } label: {
-                        Text(tab.rawValue)
+                        Text(tab.title(in: lang))
                             .font(.system(size: 11, weight: selected ? .semibold : .medium))
                             .foregroundStyle(selected ? Palette.primaryText : Palette.secondaryText)
                             .padding(.horizontal, 8)
@@ -99,7 +100,7 @@ private struct HeaderBar: View {
             HStack(spacing: 3) {
                 IconActionButton(
                     systemName: store.compactMode ? "rectangle.expand.vertical" : "rectangle.compress.vertical",
-                    help: store.compactMode ? "Modo detalhado" : "Modo compacto",
+                    help: store.compactMode ? L10n.detailedModeHelp(lang) : L10n.compactModeHelp(lang),
                     isActive: store.compactMode
                 ) {
                     withAnimation(.easeOut(duration: 0.18)) {
@@ -109,7 +110,7 @@ private struct HeaderBar: View {
 
                 IconActionButton(
                     systemName: "arrow.clockwise",
-                    help: "Atualizar agora",
+                    help: L10n.refreshNow(lang),
                     isSpinning: store.isRefreshing
                 ) {
                     store.refreshManual()
@@ -118,7 +119,7 @@ private struct HeaderBar: View {
                 if isDetachedWindow {
                     IconActionButton(
                         systemName: store.isFloatingOnTop ? "pin.fill" : "pin",
-                        help: store.isFloatingOnTop ? "Sempre no topo (ativo)" : "Fixar sempre no topo",
+                        help: store.isFloatingOnTop ? L10n.pinActiveHelp(lang) : L10n.pinInactiveHelp(lang),
                         isActive: store.isFloatingOnTop
                     ) {
                         store.isFloatingOnTop.toggle()
@@ -126,7 +127,7 @@ private struct HeaderBar: View {
                 } else {
                     IconActionButton(
                         systemName: "macwindow.on.rectangle",
-                        help: "Abrir janela flutuante",
+                        help: L10n.openFloatingWindowHelp(lang),
                         isActive: false
                     ) {
                         onToggleDetach()
@@ -162,13 +163,15 @@ private struct StatusDot: View {
     }
 
     private var tooltipText: String {
+        let lang = store.language
         if let err = store.errorMessage, store.snapshot == nil {
             return err
         }
         if let checked = store.snapshot?.latestCheckedAt {
-            return "Última verificação T3: \(QuotaFormatter.relativeAge(from: checked, now: store.now))"
+            let age = QuotaFormatter.relativeAge(from: checked, now: store.now, language: lang)
+            return L10n.statusLastCheck(age, lang)
         }
-        return "Sincronizando…"
+        return L10n.syncing(lang)
     }
 }
 
@@ -238,14 +241,15 @@ private struct LimitsTabView: View {
 
     var body: some View {
         let accounts = store.snapshot?.sortedAccounts ?? []
+        let lang = store.language
 
         VStack(spacing: 8) {
             if let error = store.errorMessage, accounts.isEmpty {
-                ErrorStateView(message: error, onRetry: store.refreshManual)
+                ErrorStateView(message: error, language: lang, onRetry: store.refreshManual)
             } else if store.isLoading && accounts.isEmpty {
                 SkeletonListView()
             } else if accounts.isEmpty {
-                EmptyAccountsView(onRetry: store.refreshManual)
+                EmptyAccountsView(language: lang, onRetry: store.refreshManual)
             } else {
                 if let notice = primaryNotice {
                     InlineNoticeBanner(text: notice, isWarning: store.errorMessage != nil)
@@ -258,6 +262,7 @@ private struct LimitsTabView: View {
                             displayMode: store.displayMode,
                             compactMode: store.compactMode,
                             warningThreshold: store.warningRemainingThreshold,
+                            language: lang,
                             now: store.now
                         )
                     }
@@ -277,7 +282,8 @@ private struct LimitsTabView: View {
         }
         if let checked = store.snapshot?.latestCheckedAt,
            store.now.timeIntervalSince(checked) > 30 * 60 {
-            return "Cache do T3 atualizado \(QuotaFormatter.relativeAge(from: checked, now: store.now))."
+            let age = QuotaFormatter.relativeAge(from: checked, now: store.now, language: store.language)
+            return L10n.staleCacheNotice(age, store.language)
         }
         return nil
     }
@@ -288,6 +294,7 @@ private struct AccountCardView: View {
     let displayMode: QuotaDisplayMode
     let compactMode: Bool
     let warningThreshold: Int
+    let language: AppLanguage
     let now: Date
 
     @State private var isHovered = false
@@ -333,10 +340,10 @@ private struct AccountCardView: View {
 
                 HStack(spacing: 5) {
                     if let credits = account.resetCredits {
-                        ResetBankPill(credits: credits, now: now)
+                        ResetBankPill(credits: credits, language: language, now: now)
                     }
 
-                    if let badge = severity.badgeLabel {
+                    if let badge = severity.badgeLabel(in: language) {
                         SeverityPill(label: badge, severity: severity)
                     }
                 }
@@ -348,7 +355,7 @@ private struct AccountCardView: View {
                 : account.windows
 
             if visibleWindows.isEmpty {
-                Text("Nenhuma janela de limite ativa")
+                Text(L10n.noActiveWindows(language))
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.tertiaryText)
             } else {
@@ -359,6 +366,7 @@ private struct AccountCardView: View {
                             displayMode: displayMode,
                             compactMode: compactMode,
                             warningThreshold: warningThreshold,
+                            language: language,
                             now: now
                         )
                     }
@@ -386,6 +394,7 @@ private struct AccountCardView: View {
 
 private struct ResetBankPill: View {
     let credits: ResetCredits
+    let language: AppLanguage
     let now: Date
 
     var body: some View {
@@ -409,23 +418,24 @@ private struct ResetBankPill: View {
     }
 
     private func labelText(hasCredits: Bool, isStale: Bool) -> String {
-        if isStale { return "Banco: ~\(credits.availableCount)" }
-        if hasCredits {
-            return credits.availableCount == 1 ? "1 reset" : "\(credits.availableCount) resets"
-        }
-        return "Banco: 0"
+        if isStale { return L10n.resetBankStale(credits.availableCount, language) }
+        if hasCredits { return L10n.resetBankCount(credits.availableCount, language) }
+        return L10n.resetBankZero(language)
     }
 
     private func tooltipText(isStale: Bool) -> String {
-        var text = "Banco de reset semanal: \(credits.availableCount) crédito(s) reportado(s)."
-        if let exp = credits.nextExpiresAt {
-            if isStale {
-                text += "\nValidade anterior já expirou — aguardando atualização do T3."
-            } else if let schedule = QuotaFormatter.resetSchedule(for: exp, now: now) {
-                text += "\nPróxima expiração: \(QuotaFormatter.countdown(until: exp, now: now)) (\(schedule))."
-            }
+        var expiryLine: String?
+        if let exp = credits.nextExpiresAt, !isStale,
+           let schedule = QuotaFormatter.resetSchedule(for: exp, now: now, language: language) {
+            let cd = QuotaFormatter.countdown(until: exp, now: now, language: language)
+            expiryLine = "\(cd) (\(schedule))"
         }
-        return text
+        return L10n.resetBankTooltip(
+            count: credits.availableCount,
+            expiryLine: expiryLine,
+            isStale: isStale,
+            language
+        )
     }
 }
 
@@ -456,6 +466,7 @@ private struct UsageWindowRow: View {
     let displayMode: QuotaDisplayMode
     let compactMode: Bool
     let warningThreshold: Int
+    let language: AppLanguage
     let now: Date
 
     @State private var isHovered = false
@@ -472,22 +483,24 @@ private struct UsageWindowRow: View {
         let countdown = QuotaFormatter.countdown(
             until: window.resetsAt,
             now: now,
-            hasMalformedTimestamp: window.hasMalformedResetTimestamp
+            hasMalformedTimestamp: window.hasMalformedResetTimestamp,
+            language: language
         )
-        let schedule = QuotaFormatter.resetSchedule(for: window.resetsAt, now: now)
+        let schedule = QuotaFormatter.resetSchedule(for: window.resetsAt, now: now, language: language)
         let paceStatus = window.paceStatus(at: now)
+        let windowLabel = window.localizedLabel(in: language)
 
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(window.localizedLabel)
+                Text(windowLabel)
                     .font(.system(size: 11, weight: window.isSecondaryBucket ? .regular : .medium))
                     .foregroundStyle(window.isSecondaryBucket ? Palette.secondaryText : Palette.primaryText)
                     .lineLimit(1)
 
                 Spacer(minLength: 4)
 
-                if isHovered, let paceText = paceStatus.summaryLabel, let elapsed = elapsedPct {
-                    Text("\(Int(elapsed.rounded()))% tempo · \(paceText)")
+                if isHovered, let paceText = paceStatus.summaryLabel(in: language), let elapsed = elapsedPct {
+                    Text(L10n.paceInline(elapsedPercent: Int(elapsed.rounded()), paceText: paceText, language))
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(Palette.secondaryText)
                         .lineLimit(1)
@@ -528,25 +541,18 @@ private struct UsageWindowRow: View {
                 isHovered = hovering
             }
         }
-        .help(tooltipText(elapsedPct: elapsedPct, countdown: countdown, schedule: schedule, paceStatus: paceStatus))
-    }
-
-    private func tooltipText(
-        elapsedPct: Double?,
-        countdown: String,
-        schedule: String?,
-        paceStatus: PaceStatus
-    ) -> String {
-        var parts: [String] = [
-            "\(window.localizedLabel): \(QuotaFormatter.percent(window.usedPercent)) usado (\(QuotaFormatter.percent(window.remainingPercent)) restante)"
-        ]
-        if let schedule {
-            parts.append("Reset em \(countdown) (\(schedule))")
-        }
-        if let elapsedPct, let paceLabel = paceStatus.summaryLabel {
-            parts.append("Janela \(Int(elapsedPct.rounded()))% decorrida · \(paceLabel)")
-        }
-        return parts.joined(separator: "\n")
+        .help(
+            L10n.windowTooltip(
+                label: windowLabel,
+                usedPct: QuotaFormatter.percent(window.usedPercent),
+                remPct: QuotaFormatter.percent(window.remainingPercent),
+                countdown: countdown,
+                schedule: schedule,
+                elapsedPct: elapsedPct.map { Int($0.rounded()) },
+                paceText: paceStatus.summaryLabel(in: language),
+                language
+            )
+        )
     }
 }
 
@@ -590,34 +596,35 @@ struct PaceBarView: View {
     }
 }
 
-// MARK: - Weekly Activity Tab (7 dias)
+// MARK: - Weekly Activity Tab (7d)
 
 private struct WeeklyActivityTabView: View {
     let store: UsageStore
     @State private var hoveredDay: DailyActivityPoint?
 
     var body: some View {
+        let lang = store.language
         VStack(alignment: .leading, spacing: 10) {
             if let err = store.weeklyErrorMessage, store.weeklyActivity == nil {
-                ErrorStateView(message: err, onRetry: store.refreshManual)
+                ErrorStateView(message: err, language: lang, onRetry: store.refreshManual)
             } else if store.isLoadingWeekly && store.weeklyActivity == nil {
                 SkeletonListView(count: 3)
             } else if let activity = store.weeklyActivity {
                 // Summary Strip
                 HStack(spacing: 0) {
                     MetricCell(
-                        label: "Tokens (7d)",
-                        value: QuotaFormatter.compactTokens(activity.totalTokens)
+                        label: L10n.tokens7d(lang),
+                        value: QuotaFormatter.compactTokens(activity.totalTokens, language: lang)
                     )
                     Divider().frame(height: 24).overlay(Palette.hairline)
                     MetricCell(
-                        label: "Equiv. API",
-                        value: QuotaFormatter.usd(activity.totalCostUsd)
+                        label: L10n.apiEquivalent(lang),
+                        value: QuotaFormatter.usd(activity.totalCostUsd, language: lang)
                     )
                     Divider().frame(height: 24).overlay(Palette.hairline)
                     MetricCell(
-                        label: "Economia cache",
-                        value: QuotaFormatter.usd(activity.totalCacheSavingsUsd)
+                        label: L10n.cacheSavings(lang),
+                        value: QuotaFormatter.usd(activity.totalCacheSavingsUsd, language: lang)
                     )
                 }
                 .padding(.vertical, 8)
@@ -633,12 +640,14 @@ private struct WeeklyActivityTabView: View {
                 // 7-Day Daily Bar Chart
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
-                        Text("Atividade diária (UTC)")
+                        Text(L10n.dailyActivityUTC(lang))
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(Palette.primaryText)
                         Spacer()
                         if let point = hoveredDay {
-                            Text("\(point.day.suffix(5)) · \(QuotaFormatter.compactTokens(point.totalTokens)) · \(QuotaFormatter.usd(point.costUsd))")
+                            let tok = QuotaFormatter.compactTokens(point.totalTokens, language: lang)
+                            let cost = QuotaFormatter.usd(point.costUsd, language: lang)
+                            Text("\(point.day.suffix(5)) · \(tok) · \(cost)")
                                 .font(.system(size: 10.5).monospacedDigit())
                                 .foregroundStyle(Palette.secondaryText)
                         } else {
@@ -668,7 +677,7 @@ private struct WeeklyActivityTabView: View {
                                         )
                                         .frame(width: 24, height: point.totalTokens > 0 ? max(ratio * 56, 4) : 0)
                                 }
-                                Text(isLocalToday ? "Hoje" : QuotaFormatter.shortDayLabel(point.day))
+                                Text(isLocalToday ? L10n.todayCapitalized(lang) : QuotaFormatter.shortDayLabel(point.day, language: lang))
                                     .font(.system(size: 9.5, weight: isSelected || isLocalToday ? .semibold : .regular))
                                     .foregroundStyle(isSelected || isLocalToday ? Palette.primaryText : Palette.tertiaryText)
                                     .lineLimit(1)
@@ -703,15 +712,15 @@ private struct WeeklyActivityTabView: View {
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(Palette.primaryText)
                                 if provider.unpricedRecords > 0 {
-                                    Text("parcial")
+                                    Text(L10n.partialPricing(lang))
                                         .font(.system(size: 9.5))
                                         .foregroundStyle(Palette.tertiaryText)
                                 }
                                 Spacer()
-                                Text(QuotaFormatter.compactTokens(provider.totalTokens))
+                                Text(QuotaFormatter.compactTokens(provider.totalTokens, language: lang))
                                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                                     .foregroundStyle(Palette.primaryText)
-                                Text(QuotaFormatter.usd(provider.costUsd))
+                                Text(QuotaFormatter.usd(provider.costUsd, language: lang))
                                     .font(.system(size: 10.5).monospacedDigit())
                                     .foregroundStyle(Palette.secondaryText)
                                     .frame(minWidth: 52, alignment: .trailing)
@@ -740,7 +749,7 @@ private struct WeeklyActivityTabView: View {
                     }
                 }
             } else {
-                EmptyAccountsView(onRetry: store.refreshManual)
+                EmptyAccountsView(language: lang, onRetry: store.refreshManual)
             }
         }
         .padding(.horizontal, 12)
@@ -773,10 +782,11 @@ private struct FooterBar: View {
     let onQuit: () -> Void
 
     var body: some View {
+        let lang = store.language
         HStack(spacing: 8) {
-            // Source + refresh cadence selector
+            // Source + refresh cadence + language + menu bar settings
             Menu {
-                Section("Atualização automática") {
+                Section(L10n.sectionAutoRefresh(lang)) {
                     ForEach([30, 60, 120, 300], id: \.self) { seconds in
                         Button {
                             store.refreshIntervalSeconds = seconds
@@ -790,13 +800,13 @@ private struct FooterBar: View {
                         }
                     }
                 }
-                Section("Ícone da barra de menu") {
+                Section(L10n.sectionMenuBarIcon(lang)) {
                     ForEach(MenuBarStyle.allCases, id: \.self) { style in
                         Button {
                             store.menuBarStyle = style
                         } label: {
                             HStack {
-                                Text(style.label)
+                                Text(style.label(in: lang))
                                 if store.menuBarStyle == style {
                                     Image(systemName: "checkmark")
                                 }
@@ -804,13 +814,13 @@ private struct FooterBar: View {
                         }
                     }
                 }
-                Section("Aviso amarelo (até X% restante)") {
+                Section(L10n.sectionWarningThreshold(lang)) {
                     ForEach([5, 10, 15, 20], id: \.self) { pct in
                         Button {
                             store.warningRemainingThreshold = pct
                         } label: {
                             HStack {
-                                Text("≤ \(pct)% restante")
+                                Text(L10n.warningThresholdOption(pct, lang))
                                 if store.warningRemainingThreshold == pct {
                                     Image(systemName: "checkmark")
                                 }
@@ -818,12 +828,26 @@ private struct FooterBar: View {
                         }
                     }
                 }
-                Section("Opções avançadas") {
+                Section(L10n.sectionLanguage(lang)) {
+                    ForEach(LanguagePreference.allCases, id: \.self) { pref in
+                        Button {
+                            store.languagePreference = pref
+                        } label: {
+                            HStack {
+                                Text(pref.menuLabel(in: lang))
+                                if store.languagePreference == pref {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
+                Section(L10n.sectionAdvanced(lang)) {
                     Button {
                         store.allowAgyFallback.toggle()
                     } label: {
                         HStack {
-                            Text("Fallback Antigravity CLI se T3 offline")
+                            Text(L10n.agyFallbackOption(lang))
                             if store.allowAgyFallback {
                                 Image(systemName: "checkmark")
                             }
@@ -832,7 +856,7 @@ private struct FooterBar: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(syncLabel)
+                    Text(syncLabel(in: lang))
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(Palette.secondaryText)
                     Image(systemName: "chevron.down")
@@ -850,14 +874,14 @@ private struct FooterBar: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Intervalo de atualização e estilo na barra de menu")
+            .help(L10n.footerSettingsHelp(lang))
 
             Spacer()
 
             // Toggle Used vs Remaining
             FooterPillButton(
-                title: store.displayMode.label,
-                help: "Alternar exibição entre % Usado e % Restante"
+                title: store.displayMode.label(in: lang),
+                help: L10n.toggleDisplayModeHelp(lang)
             ) {
                 withAnimation(.easeOut(duration: 0.16)) {
                     store.displayMode = store.displayMode == .used ? .remaining : .used
@@ -865,9 +889,9 @@ private struct FooterBar: View {
             }
 
             FooterPillButton(
-                title: "Sair",
+                title: L10n.quit(lang),
                 subtle: true,
-                help: "Encerrar QuotaBar (⌘Q)"
+                help: L10n.quitTooltip(lang)
             ) {
                 onQuit()
             }
@@ -876,9 +900,9 @@ private struct FooterBar: View {
         .padding(.vertical, 8)
     }
 
-    private var syncLabel: String {
+    private func syncLabel(in lang: AppLanguage) -> String {
         let source = store.snapshot?.source.rawValue ?? "T3 Code"
-        let age = QuotaFormatter.relativeAge(from: store.snapshot?.readAt, now: store.now)
+        let age = QuotaFormatter.relativeAge(from: store.snapshot?.readAt, now: store.now, language: lang)
         return "\(source) · \(age) · \(intervalLabel(store.refreshIntervalSeconds))"
     }
 
@@ -971,6 +995,7 @@ private struct SkeletonListView: View {
 
 private struct ErrorStateView: View {
     let message: String
+    let language: AppLanguage
     let onRetry: () -> Void
 
     var body: some View {
@@ -978,7 +1003,7 @@ private struct ErrorStateView: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Palette.severityColor(.caution))
-            Text("Sem conexão com os limites locais")
+            Text(L10n.offlineTitle(language))
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(Palette.primaryText)
             Text(message)
@@ -987,7 +1012,7 @@ private struct ErrorStateView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Tentar novamente", action: onRetry)
+            Button(L10n.retry(language), action: onRetry)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
         }
@@ -1006,6 +1031,7 @@ private struct ErrorStateView: View {
 }
 
 private struct EmptyAccountsView: View {
+    let language: AppLanguage
     let onRetry: () -> Void
 
     var body: some View {
@@ -1013,14 +1039,14 @@ private struct EmptyAccountsView: View {
             Image(systemName: "tray")
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Palette.tertiaryText)
-            Text("Nenhuma assinatura conectada")
+            Text(L10n.emptyTitle(language))
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(Palette.primaryText)
-            Text("Conecte suas contas Claude, Codex ou Antigravity no T3 Code e clique em atualizar.")
+            Text(L10n.emptySubtitle(language))
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
-            Button("Atualizar", action: onRetry)
+            Button(L10n.refresh(language), action: onRetry)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
         }

@@ -1,7 +1,6 @@
 import Foundation
 
 public enum QuotaFormatter {
-    private static let ptBRLocale = Locale(identifier: "pt_BR")
     private static let utcTimeZone = TimeZone(secondsFromGMT: 0)!
 
     public static func percent(_ value: Double) -> String {
@@ -16,17 +15,18 @@ public enum QuotaFormatter {
     public static func countdown(
         until date: Date?,
         now: Date,
-        hasMalformedTimestamp: Bool = false
+        hasMalformedTimestamp: Bool = false,
+        language: AppLanguage = .resolve()
     ) -> String {
         if hasMalformedTimestamp {
-            return "Reset indisponível"
+            return L10n.resetUnavailable(language)
         }
         guard let date else {
-            return "Pronto"
+            return L10n.ready(language)
         }
         let remaining = date.timeIntervalSince(now)
         if remaining <= 0 {
-            return "Reiniciando…"
+            return L10n.resetting(language)
         }
         let totalMinutes = Int(min(remaining / 60.0, Double(Int.max / 2)))
         if totalMinutes < 1 {
@@ -49,9 +49,10 @@ public enum QuotaFormatter {
         for date: Date?,
         now: Date,
         timeZone: TimeZone = .current,
-        locale: Locale = Locale(identifier: "pt_BR")
+        language: AppLanguage = .resolve()
     ) -> String? {
         guard let date, date > now else { return nil }
+        let locale = language.locale
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         calendar.locale = locale
@@ -62,11 +63,11 @@ public enum QuotaFormatter {
         let clock = date.formatted(hourStyle)
 
         if calendar.isDate(date, inSameDayAs: now) {
-            return "hoje \(clock)"
+            return "\(L10n.today(language)) \(clock)"
         }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
            calendar.isDate(date, inSameDayAs: tomorrow) {
-            return "amanhã \(clock)"
+            return "\(L10n.tomorrow(language)) \(clock)"
         }
 
         let weekdayStyle = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
@@ -77,30 +78,31 @@ public enum QuotaFormatter {
         return "\(weekday) \(clock)"
     }
 
-    public static func relativeAge(from date: Date?, now: Date) -> String {
+    public static func relativeAge(from date: Date?, now: Date, language: AppLanguage = .resolve()) -> String {
         guard let date else { return "—" }
         let delta = now.timeIntervalSince(date)
         guard delta.isFinite else { return "—" }
         let seconds = max(0, Int(min(delta, Double(Int.max / 2))))
-        if seconds < 10 { return "agora" }
-        if seconds < 60 { return "há \(seconds)s" }
+        if seconds < 10 { return L10n.justNow(language) }
+        if seconds < 60 { return L10n.ago(value: seconds, unit: "s", language) }
         let minutes = seconds / 60
-        if minutes < 60 { return "há \(minutes)m" }
+        if minutes < 60 { return L10n.ago(value: minutes, unit: "m", language) }
         let hours = minutes / 60
-        return "há \(hours)h"
+        return L10n.ago(value: hours, unit: "h", language)
     }
 
-    public static func compactTokens(_ count: Int) -> String {
+    public static func compactTokens(_ count: Int, language: AppLanguage = .resolve()) -> String {
         let absCount = Double(count.magnitude)
+        let decimalSep = language == .english ? "." : ","
         if absCount >= 1_000_000_000 {
-            return String(format: "%.1fB", absCount / 1_000_000_000).replacingOccurrences(of: ".", with: ",")
+            return String(format: "%.1fB", absCount / 1_000_000_000).replacingOccurrences(of: ".", with: decimalSep)
         }
         if absCount >= 1_000_000 {
             let m = absCount / 1_000_000
             if m >= 100 {
                 return "\(Int(m.rounded()))M"
             }
-            return String(format: "%.1fM", m).replacingOccurrences(of: ".", with: ",")
+            return String(format: "%.1fM", m).replacingOccurrences(of: ".", with: decimalSep)
         }
         if absCount >= 1_000 {
             return "\(Int((absCount / 1_000).rounded()))k"
@@ -108,29 +110,32 @@ public enum QuotaFormatter {
         return "\(count)"
     }
 
-    public static func usd(_ value: Double) -> String {
-        guard value.isFinite else { return "US$ —" }
+    public static func usd(_ value: Double, language: AppLanguage = .resolve()) -> String {
+        let prefix = language == .english ? "$" : "US$ "
+        let decimalSep = language == .english ? "." : ","
+        guard value.isFinite else { return "\(prefix)—" }
         let safe = max(0, value)
         if safe >= 1_000_000 {
-            return "US$ " + String(format: "%.1fM", safe / 1_000_000).replacingOccurrences(of: ".", with: ",")
+            return prefix + String(format: "%.1fM", safe / 1_000_000).replacingOccurrences(of: ".", with: decimalSep)
         }
         if safe >= 1000 {
             let rounded = Int(min(safe.rounded(), Double(Int.max / 2)))
             let formatted = rounded.formatted(
-                IntegerFormatStyle<Int>(locale: ptBRLocale).grouping(.automatic)
+                IntegerFormatStyle<Int>(locale: language.locale).grouping(.automatic)
             )
-            return "US$ \(formatted)"
+            return "\(prefix)\(formatted)"
         }
         if safe >= 100 {
-            return "US$ \(Int(safe.rounded()))"
+            return "\(prefix)\(Int(safe.rounded()))"
         }
-        return "US$ " + String(format: "%.2f", safe).replacingOccurrences(of: ".", with: ",")
+        return prefix + String(format: "%.2f", safe).replacingOccurrences(of: ".", with: decimalSep)
     }
 
-    public static func shortDayLabel(_ isoDay: String, locale: Locale = Locale(identifier: "pt_BR")) -> String {
+    public static func shortDayLabel(_ isoDay: String, language: AppLanguage = .resolve()) -> String {
         guard let date = parseUTCDay(isoDay) else {
             return String(isoDay.suffix(2))
         }
+        let locale = language.locale
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = utcTimeZone
         calendar.locale = locale
@@ -168,7 +173,6 @@ public enum QuotaFormatter {
         calendar.timeZone = utcTimeZone
         let comps = DateComponents(timeZone: utcTimeZone, year: year, month: month, day: day)
         guard let date = calendar.date(from: comps) else { return nil }
-        // Verify canonical date (rejects e.g. 2026-02-31)
         let roundTrip = calendar.dateComponents([.year, .month, .day], from: date)
         guard roundTrip.year == year, roundTrip.month == month, roundTrip.day == day else {
             return nil

@@ -91,13 +91,11 @@ public enum QuotaSeverity: Int, Comparable, Hashable, Sendable {
     }
 
     public var badgeLabel: String? {
-        switch self {
-        case .unknown: return "Indisponível"
-        case .healthy: return nil
-        case .caution: return "Atenção"
-        case .critical: return "Crítico"
-        case .exhausted: return "Esgotado"
-        }
+        badgeLabel(in: .resolve())
+    }
+
+    public func badgeLabel(in language: AppLanguage) -> String? {
+        L10n.severityLabel(self, language)
     }
 }
 
@@ -110,21 +108,11 @@ public enum PaceStatus: Equatable, Sendable {
     case unavailable
 
     public var summaryLabel: String? {
-        switch self {
-        case .underPace:
-            return "Abaixo do ritmo"
-        case .onPace:
-            return "No ritmo"
-        case .overPace(let delta):
-            let rounded = Int(delta.rounded())
-            return "+\(rounded)% acima do ritmo"
-        case .exhausted:
-            return "Limite atingido"
-        case .expired:
-            return "Aguardando atualização"
-        case .unavailable:
-            return nil
-        }
+        summaryLabel(in: .resolve())
+    }
+
+    public func summaryLabel(in language: AppLanguage) -> String? {
+        L10n.paceLabel(self, language)
     }
 }
 
@@ -207,30 +195,11 @@ public struct UsageWindow: Identifiable, Hashable, Sendable {
     }
 
     public var localizedLabel: String {
-        switch id.lowercased() {
-        case "seven_day", "primary", "gemini-weekly":
-            return "Semanal"
-        case "seven_day_fable":
-            return "Fable · Semanal"
-        case "seven_day_sonnet":
-            return "Sonnet · Semanal"
-        case "seven_day_opus":
-            return "Opus · Semanal"
-        case "five_hour", "gemini-5h":
-            return "Sessão 5h"
-        case "3p-5h":
-            return "Claude & GPT · 5h"
-        case "3p-weekly":
-            return "Claude & GPT · Semanal"
-        default:
-            switch rawLabel.lowercased() {
-            case "weekly": return "Semanal"
-            case "session": return "Sessão"
-            case "claude and gpt session": return "Claude & GPT · 5h"
-            case "claude and gpt weekly": return "Claude & GPT · Semanal"
-            default: return rawLabel
-            }
-        }
+        localizedLabel(in: .resolve())
+    }
+
+    public func localizedLabel(in language: AppLanguage) -> String {
+        L10n.windowLabel(id: id, rawLabel: rawLabel, language)
     }
 
     public var isSecondaryBucket: Bool {
@@ -556,9 +525,13 @@ public enum QuotaDisplayMode: String, CaseIterable, Sendable {
     case used
 
     public var label: String {
+        label(in: .resolve())
+    }
+
+    public func label(in language: AppLanguage) -> String {
         switch self {
-        case .remaining: return "Restante"
-        case .used: return "Usado"
+        case .remaining: return L10n.modeRemaining(language)
+        case .used: return L10n.modeUsed(language)
         }
     }
 }
@@ -569,10 +542,14 @@ public enum MenuBarStyle: String, CaseIterable, Sendable {
     case compactText
 
     public var label: String {
+        label(in: .resolve())
+    }
+
+    public func label(in language: AppLanguage) -> String {
         switch self {
-        case .providerIcons: return "Ícones + %"
-        case .microBars: return "Barras"
-        case .compactText: return "Texto"
+        case .providerIcons: return L10n.menuBarStyleIcons(language)
+        case .microBars: return L10n.menuBarStyleBars(language)
+        case .compactText: return L10n.menuBarStyleText(language)
         }
     }
 }

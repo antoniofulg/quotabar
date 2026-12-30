@@ -21,16 +21,17 @@ public enum UsageFetchError: Error, LocalizedError, Sendable {
     }
 
     public var errorDescription: String? {
+        let lang = AppLanguage.resolve()
         switch self {
         case .binaryNotFound(let name):
-            return "CLI '\(name)' não encontrado. Verifique se o T3 Code está instalado."
+            return L10n.binaryNotFound(name, lang)
         case .processFailed(_, _, let summary):
             return summary
         case .timedOut(let cmd):
-            return "Tempo esgotado ao consultar \(cmd)."
+            return L10n.timedOut(cmd, lang)
         case .outputTooLarge(let cmd, let limit):
             let mb = max(1, limit / (1024 * 1024))
-            return "Resposta de \(cmd) excedeu o limite seguro de \(mb) MB."
+            return L10n.outputTooLarge(cmd, mb: mb, lang)
         }
     }
 }
@@ -430,7 +431,7 @@ public struct CLIUsageService: UsageDataProviding {
         return nil
     }
 
-    public static func sanitizeDiagnostic(_ raw: String, exitCode: Int32) -> String {
+    public static func sanitizeDiagnostic(_ raw: String, exitCode: Int32, language: AppLanguage = .resolve()) -> String {
         let trimmed = raw
             .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
@@ -440,14 +441,14 @@ public struct CLIUsageService: UsageDataProviding {
             || trimmed.localizedCaseInsensitiveContains("econnrefused")
             || trimmed.localizedCaseInsensitiveContains("connect")
             || trimmed.localizedCaseInsensitiveContains("server") {
-            return "Servidor local do T3 Code offline. Abra o T3 Code para sincronizar."
+            return L10n.t3OfflineDiagnostic(language)
         }
         if trimmed.localizedCaseInsensitiveContains("sign in")
             || trimmed.localizedCaseInsensitiveContains("login") {
-            return "Sessão do CLI não autenticada."
+            return L10n.cliNotSignedIn(language)
         }
         if trimmed.isEmpty {
-            return "Falha ao consultar limites locais (código \(exitCode))."
+            return L10n.cliFailedCode(exitCode, language)
         }
         let maxLen = 160
         if trimmed.count > maxLen {
@@ -478,7 +479,7 @@ public struct CLIUsageService: UsageDataProviding {
                         cached: false,
                         source: .agyCLI,
                         accounts: [agyAccount],
-                        notices: ["T3 Code offline — exibindo dados sob demanda via Antigravity CLI."]
+                        notices: [L10n.agyFallbackNotice(.resolve())]
                     )
                 }
                 throw fetchError

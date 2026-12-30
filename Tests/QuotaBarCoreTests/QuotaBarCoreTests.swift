@@ -232,7 +232,9 @@ struct QuotaBarCoreTests {
         #expect(overPaceWindow.isExpired(at: afterReset) == true)
         #expect(overPaceWindow.paceStatus(at: afterReset) == .expired)
         #expect(QuotaFormatter.resetSchedule(for: resetsAt, now: afterReset) == nil)
-        #expect(QuotaFormatter.countdown(until: resetsAt, now: afterReset) == "Reiniciando…")
+        #expect(QuotaFormatter.countdown(until: resetsAt, now: afterReset, language: .portuguese) == "Reiniciando…")
+        #expect(QuotaFormatter.countdown(until: resetsAt, now: afterReset, language: .english) == "Resetting…")
+        #expect(QuotaFormatter.countdown(until: resetsAt, now: afterReset, language: .spanish) == "Reiniciando…")
     }
 
     @Test("Derives precise severity and handles configurable warning thresholds (5/10/15/20)")
@@ -268,17 +270,22 @@ struct QuotaBarCoreTests {
         #expect(QuotaSeverity.from(remainingPercent: 5.1, warningThreshold: 5) == .healthy)
     }
 
-    @Test("Formats Portuguese countdowns, percentages, tokens, and USD safely")
+    @Test("Formats countdowns, percentages, tokens, and USD safely in PT, EN, and ES")
     func formatsValues() throws {
         let now = try #require(DateParser.parseISO8601("2026-12-30T07:15:00Z"))
 
-        #expect(QuotaFormatter.countdown(until: nil, now: now) == "Pronto")
-        #expect(QuotaFormatter.countdown(until: nil, now: now, hasMalformedTimestamp: true) == "Reset indisponível")
-        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval(-5), now: now) == "Reiniciando…")
-        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval(35), now: now) == "< 1m")
-        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval(42 * 60), now: now) == "42m")
-        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval((17 * 60 + 45) * 60), now: now) == "17h 45m")
-        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval((4 * 24 + 12) * 3600), now: now) == "4d 12h")
+        #expect(QuotaFormatter.countdown(until: nil, now: now, language: .portuguese) == "Pronto")
+        #expect(QuotaFormatter.countdown(until: nil, now: now, language: .english) == "Ready")
+        #expect(QuotaFormatter.countdown(until: nil, now: now, language: .spanish) == "Listo")
+        #expect(QuotaFormatter.countdown(until: nil, now: now, hasMalformedTimestamp: true, language: .portuguese) == "Reset indisponível")
+        #expect(QuotaFormatter.countdown(until: nil, now: now, hasMalformedTimestamp: true, language: .english) == "Reset unavailable")
+        #expect(QuotaFormatter.countdown(until: nil, now: now, hasMalformedTimestamp: true, language: .spanish) == "Reinicio no disponible")
+        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval(-5), now: now, language: .portuguese) == "Reiniciando…")
+        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval(-5), now: now, language: .english) == "Resetting…")
+        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval(35), now: now, language: .portuguese) == "< 1m")
+        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval(42 * 60), now: now, language: .portuguese) == "42m")
+        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval((17 * 60 + 45) * 60), now: now, language: .portuguese) == "17h 45m")
+        #expect(QuotaFormatter.countdown(until: now.addingTimeInterval((4 * 24 + 12) * 3600), now: now, language: .portuguese) == "4d 12h")
 
         #expect(QuotaFormatter.percent(0) == "0%")
         #expect(QuotaFormatter.percent(0.3) == "<1%")
@@ -286,16 +293,38 @@ struct QuotaBarCoreTests {
         #expect(QuotaFormatter.percent(100) == "100%")
         #expect(QuotaFormatter.percent(.nan) == "—")
 
-        #expect(QuotaFormatter.compactTokens(850) == "850")
-        #expect(QuotaFormatter.compactTokens(48_200) == "48k")
-        #expect(QuotaFormatter.compactTokens(12_400_000) == "12,4M")
-        #expect(QuotaFormatter.compactTokens(533_100_000) == "533M")
-        #expect(QuotaFormatter.compactTokens(Int.min).isEmpty == false) // no overflow trap
+        #expect(QuotaFormatter.compactTokens(850, language: .portuguese) == "850")
+        #expect(QuotaFormatter.compactTokens(48_200, language: .portuguese) == "48k")
+        #expect(QuotaFormatter.compactTokens(12_400_000, language: .portuguese) == "12,4M")
+        #expect(QuotaFormatter.compactTokens(12_400_000, language: .english) == "12.4M")
+        #expect(QuotaFormatter.compactTokens(533_100_000, language: .portuguese) == "533M")
+        #expect(QuotaFormatter.compactTokens(Int.min, language: .portuguese).isEmpty == false)
 
-        #expect(QuotaFormatter.usd(3.51) == "US$ 3,51")
-        #expect(QuotaFormatter.usd(317.2) == "US$ 317")
-        #expect(QuotaFormatter.usd(10_622.4) == "US$ 10.622")
-        #expect(QuotaFormatter.usd(.infinity) == "US$ —")
+        #expect(QuotaFormatter.usd(3.51, language: .portuguese) == "US$ 3,51")
+        #expect(QuotaFormatter.usd(3.51, language: .english) == "$3.51")
+        #expect(QuotaFormatter.usd(317.2, language: .portuguese) == "US$ 317")
+        #expect(QuotaFormatter.usd(10_622.4, language: .portuguese) == "US$ 10.622")
+        #expect(QuotaFormatter.usd(10_622.4, language: .english) == "$10,622")
+        #expect(QuotaFormatter.usd(.infinity, language: .portuguese) == "US$ —")
+    }
+
+    @Test("Resolves macOS system language across PT, EN, ES with English fallback")
+    func resolvesSystemLanguage() {
+        #expect(AppLanguage.resolve(preferredLanguages: ["pt-BR", "en-US"]) == .portuguese)
+        #expect(AppLanguage.resolve(preferredLanguages: ["pt-PT"]) == .portuguese)
+        #expect(AppLanguage.resolve(preferredLanguages: ["en-US", "pt-BR"]) == .english)
+        #expect(AppLanguage.resolve(preferredLanguages: ["en-GB"]) == .english)
+        #expect(AppLanguage.resolve(preferredLanguages: ["es-419", "en-US"]) == .spanish)
+        #expect(AppLanguage.resolve(preferredLanguages: ["es-ES"]) == .spanish)
+        #expect(AppLanguage.resolve(preferredLanguages: ["fr-FR", "de-DE"]) == .english)
+        #expect(AppLanguage.resolve(preferredLanguages: ["fr-FR", "es-MX"]) == .spanish)
+
+        #expect(L10n.tabLimits(.portuguese) == "Limites")
+        #expect(L10n.tabLimits(.english) == "Limits")
+        #expect(L10n.tabLimits(.spanish) == "Límites")
+        #expect(QuotaSeverity.caution.badgeLabel(in: .portuguese) == "Atenção")
+        #expect(QuotaSeverity.caution.badgeLabel(in: .english) == "Warning")
+        #expect(QuotaSeverity.caution.badgeLabel(in: .spanish) == "Aviso")
     }
 
     @Test("Aggregates 7-day token activity strictly within requested UTC range")

@@ -40,6 +40,7 @@ enum MenuBarRenderer {
         let now = store.now
         let isDarkBar = button.effectiveAppearance.isDark
         let warningThreshold = store.warningRemainingThreshold
+        let language = store.language
 
         let visibleAccounts = Array(accounts.prefix(maxVisibleItems))
         let overflowCount = max(0, accounts.count - visibleAccounts.count)
@@ -132,14 +133,16 @@ enum MenuBarRenderer {
             warningThreshold: warningThreshold,
             now: now,
             isLoading: store.isLoading && snapshot == nil,
-            error: store.errorMessage
+            error: store.errorMessage,
+            language: language
         )
         button.setAccessibilityLabel(
             buildAccessibilityLabel(
                 accounts: accounts,
                 displayMode: store.displayMode,
                 warningThreshold: warningThreshold,
-                now: now
+                now: now,
+                language: language
             )
         )
     }
@@ -628,28 +631,37 @@ enum MenuBarRenderer {
         warningThreshold: Int,
         now: Date,
         isLoading: Bool,
-        error: String?
+        error: String?,
+        language: AppLanguage
     ) -> String {
         if accounts.isEmpty {
             if let error { return "QuotaBar — \(error)" }
-            return isLoading ? "QuotaBar — carregando limites…" : "QuotaBar — nenhuma conta conectada"
+            return isLoading ? L10n.menuTooltipLoading(language) : L10n.menuTooltipEmpty(language)
         }
         let lines = accounts.map { account -> String in
             guard let win = account.primaryWindow else {
-                return "\(account.displayName): limite indisponível"
+                return L10n.menuTooltipUnavailable(name: account.displayName, language)
             }
             let pct = displayMode == .used
-                ? "\(QuotaFormatter.percent(win.usedPercent)) usado"
-                : "\(QuotaFormatter.percent(win.remainingPercent)) rest."
+                ? QuotaFormatter.percent(win.usedPercent)
+                : QuotaFormatter.percent(win.remainingPercent)
             let reset = QuotaFormatter.countdown(
                 until: win.resetsAt,
                 now: now,
-                hasMalformedTimestamp: win.hasMalformedResetTimestamp
+                hasMalformedTimestamp: win.hasMalformedResetTimestamp,
+                language: language
             )
-            let bank = account.resetCredits.map { " · banco: \($0.availableCount)" } ?? ""
-            let sevLabel = account.worstSeverity(warningRemainingThreshold: warningThreshold, at: now).badgeLabel
-                .map { " [\($0)]" } ?? ""
-            return "\(account.displayName): \(pct) (reset \(reset))\(bank)\(sevLabel)"
+            let badge = account.worstSeverity(warningRemainingThreshold: warningThreshold, at: now)
+                .badgeLabel(in: language)
+            return L10n.menuTooltipAccount(
+                name: account.displayName,
+                pct: pct,
+                isUsed: displayMode == .used,
+                reset: reset,
+                bankCount: account.resetCredits?.availableCount,
+                severityBadge: badge,
+                language
+            )
         }
         return lines.joined(separator: "\n")
     }
@@ -658,19 +670,22 @@ enum MenuBarRenderer {
         accounts: [AccountUsage],
         displayMode: QuotaDisplayMode,
         warningThreshold: Int,
-        now: Date
+        now: Date,
+        language: AppLanguage
     ) -> String {
         guard !accounts.isEmpty else { return "QuotaBar" }
         let summary = accounts.map { account -> String in
             guard let win = account.primaryWindow else {
-                return "\(account.displayName) indisponível"
+                return L10n.accessibilityAccountUnavailable(name: account.displayName, language)
             }
-            let val = displayMode == .used
-                ? "\(QuotaFormatter.percent(win.usedPercent)) usado"
-                : "\(QuotaFormatter.percent(win.remainingPercent)) restante"
-            let status = account.worstSeverity(warningRemainingThreshold: warningThreshold, at: now).badgeLabel
+            let pct = displayMode == .used
+                ? QuotaFormatter.percent(win.usedPercent)
+                : QuotaFormatter.percent(win.remainingPercent)
+            let mode = displayMode.label(in: language).lowercased()
+            let status = account.worstSeverity(warningRemainingThreshold: warningThreshold, at: now)
+                .badgeLabel(in: language)
                 .map { ", \($0)" } ?? ""
-            return "\(account.displayName) \(val)\(status)"
+            return "\(account.displayName) \(pct) \(mode)\(status)"
         }.joined(separator: "; ")
         return "QuotaBar: \(summary)"
     }

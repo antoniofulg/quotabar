@@ -6,13 +6,14 @@ public enum UsageParseError: Error, LocalizedError, Sendable {
     case emptyOutput
 
     public var errorDescription: String? {
+        let lang = AppLanguage.resolve()
         switch self {
         case .invalidJSON(let detail):
-            return "Resposta inválida do CLI: \(detail)"
+            return L10n.parseInvalidJSON(detail, lang)
         case .missingRequiredField(let field):
-            return "Resposta incompleta do CLI (campo '\(field)' ausente)."
+            return L10n.parseMissingField(field, lang)
         case .emptyOutput:
-            return "O CLI não retornou dados."
+            return L10n.parseEmptyOutput(lang)
         }
     }
 }
@@ -164,7 +165,7 @@ public enum T3LimitsParser {
 
         var notices = (raw.notices ?? []).map(\.message).filter { !$0.isEmpty }
         if skippedCount > 0 {
-            notices.append("\(skippedCount) conta(s) ignorada(s) por formato inválido.")
+            notices.append(L10n.skippedAccountsNotice(skippedCount, .resolve()))
         }
 
         return UsageLimitsSnapshot(

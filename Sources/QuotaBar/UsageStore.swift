@@ -3,8 +3,15 @@ import Observation
 import QuotaBarCore
 
 enum AppTab: String, CaseIterable {
-    case limits = "Limites"
-    case weekly = "7 dias"
+    case limits
+    case weekly
+
+    func title(in language: AppLanguage) -> String {
+        switch self {
+        case .limits: return L10n.tabLimits(language)
+        case .weekly: return L10n.tabWeekly(language)
+        }
+    }
 }
 
 @MainActor
@@ -68,6 +75,17 @@ final class UsageStore {
         }
     }
 
+    var languagePreference: LanguagePreference {
+        didSet {
+            UserDefaults.standard.set(languagePreference.rawValue, forKey: Keys.languagePreference)
+            onMenuBarNeedsUpdate?()
+        }
+    }
+
+    var language: AppLanguage {
+        languagePreference.resolved()
+    }
+
     var onMenuBarNeedsUpdate: (() -> Void)?
     var onFloatingChanged: ((Bool) -> Void)?
 
@@ -92,6 +110,7 @@ final class UsageStore {
         static let floatingOnTop = "QuotaBar.floatingOnTop"
         static let warningThreshold = "QuotaBar.warningRemainingThreshold"
         static let allowAgyFallback = "QuotaBar.allowAgyFallback"
+        static let languagePreference = "QuotaBar.languagePreference"
     }
 
     init(service: any UsageDataProviding = CLIUsageService()) {
@@ -120,6 +139,12 @@ final class UsageStore {
         let savedWarning = defaults.integer(forKey: Keys.warningThreshold)
         self.warningRemainingThreshold = [5, 10, 15, 20].contains(savedWarning) ? savedWarning : 20
         self.allowAgyFallback = defaults.bool(forKey: Keys.allowAgyFallback)
+        if let rawLang = defaults.string(forKey: Keys.languagePreference),
+           let parsedLang = LanguagePreference(rawValue: rawLang) {
+            self.languagePreference = parsedLang
+        } else {
+            self.languagePreference = .system
+        }
     }
 
     func start() {
