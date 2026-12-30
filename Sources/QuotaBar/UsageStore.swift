@@ -68,10 +68,17 @@ final class UsageStore {
         }
     }
 
-    /// Opt-in fallback to `agy usage --json` when T3 Code is offline. Off by default.
+    /// Opt-in `agy usage --json` support when running without T3 Code. Off by default.
     var allowAgyFallback: Bool {
         didSet {
             UserDefaults.standard.set(allowAgyFallback, forKey: Keys.allowAgyFallback)
+        }
+    }
+
+    var dataSourcePreference: DataSourcePreference {
+        didSet {
+            UserDefaults.standard.set(dataSourcePreference.rawValue, forKey: Keys.dataSourcePreference)
+            refreshManual()
         }
     }
 
@@ -98,6 +105,7 @@ final class UsageStore {
     private var isUIVisible: Bool = false
 
     private var consecutiveLimitFailures: Int = 0
+    private var lastAgyQuery: Date?
     private var lastWeeklySuccess: Date?
     private var lastWeeklyAttempt: Date?
     private var consecutiveWeeklyFailures: Int = 0
@@ -110,6 +118,7 @@ final class UsageStore {
         static let floatingOnTop = "QuotaBar.floatingOnTop"
         static let warningThreshold = "QuotaBar.warningRemainingThreshold"
         static let allowAgyFallback = "QuotaBar.allowAgyFallback"
+        static let dataSourcePreference = "QuotaBar.dataSourcePreference"
         static let languagePreference = "QuotaBar.languagePreference"
     }
 
@@ -139,6 +148,12 @@ final class UsageStore {
         let savedWarning = defaults.integer(forKey: Keys.warningThreshold)
         self.warningRemainingThreshold = [5, 10, 15, 20].contains(savedWarning) ? savedWarning : 20
         self.allowAgyFallback = defaults.bool(forKey: Keys.allowAgyFallback)
+        if let rawSource = defaults.string(forKey: Keys.dataSourcePreference),
+           let parsedSource = DataSourcePreference(rawValue: rawSource) {
+            self.dataSourcePreference = parsedSource
+        } else {
+            self.dataSourcePreference = .auto
+        }
         if let rawLang = defaults.string(forKey: Keys.languagePreference),
            let parsedLang = LanguagePreference(rawValue: rawLang) {
             self.languagePreference = parsedLang
@@ -229,18 +244,27 @@ final class UsageStore {
             }
         }
 
-        // Only allow opt-in Antigravity CLI fallback on explicit user-enabled setting
-        // (and when T3 is unavailable), avoiding unrequested provider polling.
-        let permitFallback = allowAgyFallback && (userInitiated || consecutiveLimitFailures == 0)
+        // Only permit opt-in Antigravity CLI query on manual refresh or after >= 180s cooldown
+        // so standalone polling never hits Google aggressively.
+        let agyCooldownElapsed = lastAgyQuery.map { Date().timeIntervalSince($0) >= 180 } ?? true
+        let permitAgy = allowAgyFallback && (userInitiated || agyCooldownElapsed)
 
         var limitsSucceeded = false
+        var usedT3Source = false
         do {
-            let fresh = try await service.fetchLimits(allowAgyFallback: permitFallback)
+            let fresh = try await service.fetchLimits(
+                sourcePreference: dataSourcePreference,
+                allowAgyFallback: permitAgy
+            )
             guard !Task.isCancelled, !isStopped else { return }
             self.snapshot = fresh
             self.errorMessage = nil
             self.consecutiveLimitFailures = 0
             limitsSucceeded = true
+            usedT3Source = (fresh.source == .t3CLI)
+            if permitAgy && (fresh.source == .agyCLI || fresh.accounts.contains(where: { $0.id == "agy-cli:antigravity" })) {
+                self.lastAgyQuery = Date()
+            }
             self.now = Date()
             self.onMenuBarNeedsUpdate?()
         } catch is CancellationError {
@@ -253,12 +277,16 @@ final class UsageStore {
 
         guard !Task.isCancelled, !isStopped else { return }
 
-        // Only poll 7-day weekly tokens when limits succeeded (T3 is up) or explicitly requested,
-        // respecting failure backoff so offline T3 doesn't spawn extra subprocesses.
+        // Only poll `t3 usage tokens` when T3 Code is active (or user explicitly switched to 7d tab).
         let shouldAttemptWeekly: Bool
-        if userInitiated && forceWeekly {
+        if dataSourcePreference == .standalone {
+            shouldAttemptWeekly = false
+            if weeklyActivity == nil {
+                weeklyErrorMessage = L10n.weeklyRequiresT3(language)
+            }
+        } else if userInitiated && forceWeekly {
             shouldAttemptWeekly = true
-        } else if !limitsSucceeded {
+        } else if !limitsSucceeded || !usedT3Source {
             shouldAttemptWeekly = false
         } else if forceWeekly {
             shouldAttemptWeekly = true

@@ -593,6 +593,57 @@ public enum L10n {
         }
     }
 
+    public static func sectionDataSource(_ l: AppLanguage) -> String {
+        switch l {
+        case .portuguese: return "Fonte de dados"
+        case .english: return "Data source"
+        case .spanish: return "Fuente de datos"
+        }
+    }
+
+    public static func dataSourcePreferenceLabel(_ pref: DataSourcePreference, _ l: AppLanguage) -> String {
+        switch pref {
+        case .auto:
+            switch l {
+            case .portuguese: return "Automático (T3 → Local)"
+            case .english: return "Automatic (T3 → Local)"
+            case .spanish: return "Automático (T3 → Local)"
+            }
+        case .t3Only:
+            return "T3 Code"
+        case .standalone:
+            switch l {
+            case .portuguese: return "Standalone (sem T3)"
+            case .english: return "Standalone (no T3)"
+            case .spanish: return "Standalone (sin T3)"
+            }
+        }
+    }
+
+    public static func standaloneFallbackNotice(_ l: AppLanguage) -> String {
+        switch l {
+        case .portuguese: return "Modo local ativo (sessões Codex, hook Claude e Antigravity CLI)."
+        case .english: return "Standalone local mode active (Codex sessions, Claude hook & Antigravity CLI)."
+        case .spanish: return "Modo local activo (sesiones Codex, hook Claude y Antigravity CLI)."
+        }
+    }
+
+    public static func standaloneNoSourcesError(_ l: AppLanguage) -> String {
+        switch l {
+        case .portuguese: return "Nenhuma fonte local encontrada. Abra o T3 Code, rode uma sessão Codex, configure o hook do Claude ou ative o Antigravity CLI."
+        case .english: return "No local quota sources found. Open T3 Code, run a Codex session, install the Claude hook, or enable Antigravity CLI."
+        case .spanish: return "No se encontraron fuentes locales. Abre T3 Code, ejecuta una sesión Codex, instala el hook de Claude o activa Antigravity CLI."
+        }
+    }
+
+    public static func weeklyRequiresT3(_ l: AppLanguage) -> String {
+        switch l {
+        case .portuguese: return "A atividade detalhada de 7 dias usa `t3 usage tokens` com o T3 Code em execução."
+        case .english: return "Detailed 7-day token activity uses `t3 usage tokens` while T3 Code is running."
+        case .spanish: return "La actividad detallada de 7 días usa `t3 usage tokens` con T3 Code en ejecución."
+        }
+    }
+
     public static func sectionAdvanced(_ l: AppLanguage) -> String {
         switch l {
         case .portuguese: return "Opções avançadas"
@@ -668,9 +719,9 @@ public enum L10n {
 
     public static func emptySubtitle(_ l: AppLanguage) -> String {
         switch l {
-        case .portuguese: return "Conecte suas contas Claude, Codex ou Antigravity no T3 Code e clique em atualizar."
-        case .english: return "Connect your Claude, Codex, or Antigravity accounts in T3 Code and click refresh."
-        case .spanish: return "Conecta tus cuentas de Claude, Codex o Antigravity en T3 Code y pulsa actualizar."
+        case .portuguese: return "Conecte suas contas no T3 Code ou use o modo Standalone (sessões Codex, hook do Claude Code ou Antigravity CLI)."
+        case .english: return "Connect accounts in T3 Code or use Standalone mode (Codex sessions, Claude Code hook, or Antigravity CLI)."
+        case .spanish: return "Conecta tus cuentas en T3 Code o usa el modo Standalone (sesiones Codex, hook de Claude Code o Antigravity CLI)."
         }
     }
 

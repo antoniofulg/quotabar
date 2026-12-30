@@ -368,8 +368,19 @@ public struct AccountUsage: Identifiable, Hashable, Sendable {
 
 public enum DataSourceKind: String, Sendable {
     case t3CLI = "T3 Code"
+    case standalone = "Local"
     case agyCLI = "Antigravity CLI"
-    case merged = "T3 Code + Antigravity"
+    case merged = "T3 Code + Local"
+}
+
+public enum DataSourcePreference: String, CaseIterable, Sendable, Equatable {
+    case auto
+    case t3Only
+    case standalone
+
+    public func label(in language: AppLanguage) -> String {
+        L10n.dataSourcePreferenceLabel(self, language)
+    }
 }
 
 public struct UsageLimitsSnapshot: Equatable, Sendable {

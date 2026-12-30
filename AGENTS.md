@@ -6,10 +6,14 @@ Instructions for AI coding agents (Claude Code, Codex, Antigravity) installing, 
 QuotaBar is a native macOS Swift 6 menu bar + floating HUD app that displays real-time AI subscription limits, rolling window pace, weekly reset banks, and 7-day token activity.
 
 ## How Subscription Data Is Read (Strict Rules)
-- **Primary source (default):** Local T3 Code CLI only:
+QuotaBar supports `Automatic (T3 → Local)`, `T3 Code`, and `Standalone (no T3)`:
+- **T3 Code (preferred when installed & running):**
   - `t3 usage limits` — reads cached limits from the running local T3 Code server (`accounts[].limits.windows[]` and `accounts[].limits.resetCredits`). Never triggers provider refreshes and never consumes resets.
   - `t3 usage tokens --since YYYY-MM-DD --until YYYY-MM-DD` — reads local 7-day UTC token/cost buckets.
-- **Optional fallback (off by default):** `agy usage --json` — read-only Antigravity CLI command, only invoked when the user explicitly opts in via the footer menu and T3 Code is offline.
+- **Standalone (no T3 Code required):**
+  - **Codex CLI:** passive tail-read of `~/.codex/sessions/YYYY/MM/DD/*.jsonl` (`event_msg` / `token_count.rate_limits`). Zero network calls.
+  - **Claude Code:** passive JSON snapshots in `~/.config/quotabar/claude/*.json` written by `scripts/claude-statusline-hook.sh` (installed via `./scripts/install-claude-hook.sh`). Zero network calls.
+  - **Antigravity CLI (opt-in, off by default):** `agy usage --json` with a ≥ 3-minute cooldown in automatic polling.
 - **Hard invariants — never break these:**
   - Never add direct HTTP calls (`URLSession`) to Anthropic, OpenAI, or Google.
   - Never read browser cookies, Keychain items, OAuth tokens, or private auth files (`~/.claude`, `~/.codex`, etc.).

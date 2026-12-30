@@ -37,13 +37,16 @@ public enum UsageFetchError: Error, LocalizedError, Sendable {
 }
 
 public protocol UsageDataProviding: Sendable {
-    func fetchLimits(allowAgyFallback: Bool) async throws -> UsageLimitsSnapshot
+    func fetchLimits(
+        sourcePreference: DataSourcePreference,
+        allowAgyFallback: Bool
+    ) async throws -> UsageLimitsSnapshot
     func fetchWeeklyActivity(days: Int) async throws -> WeeklyActivitySnapshot
 }
 
 public extension UsageDataProviding {
-    func fetchLimits() async throws -> UsageLimitsSnapshot {
-        try await fetchLimits(allowAgyFallback: false)
+    func fetchLimits(allowAgyFallback: Bool = false) async throws -> UsageLimitsSnapshot {
+        try await fetchLimits(sourcePreference: .auto, allowAgyFallback: allowAgyFallback)
     }
 }
 
@@ -457,47 +460,103 @@ public struct CLIUsageService: UsageDataProviding {
         return trimmed
     }
 
-    public func fetchLimits(allowAgyFallback: Bool = false) async throws -> UsageLimitsSnapshot {
-        if let t3Path = Self.resolveBinary("t3") {
+    public func fetchLimits(
+        sourcePreference: DataSourcePreference = .auto,
+        allowAgyFallback: Bool = false
+    ) async throws -> UsageLimitsSnapshot {
+        switch sourcePreference {
+        case .standalone:
+            return try await fetchStandaloneLimits(includeAgyCLI: allowAgyFallback, t3OfflineFallback: false)
+
+        case .t3Only:
+            return try await fetchT3LimitsOnly()
+
+        case .auto:
             do {
-                let output = try await runner.run(executable: t3Path, arguments: ["usage", "limits"])
-                guard output.exitCode == 0 else {
-                    let stderrText = String(data: output.stderr, encoding: .utf8) ?? ""
-                    throw UsageFetchError.processFailed(
-                        command: "t3",
-                        exitCode: output.exitCode,
-                        summary: Self.sanitizeDiagnostic(stderrText, exitCode: output.exitCode)
-                    )
-                }
-                return try T3LimitsParser.parse(data: output.stdout)
+                return try await fetchT3LimitsOnly()
             } catch is CancellationError {
                 throw CancellationError()
-            } catch let fetchError as UsageFetchError where allowAgyFallback && fetchError.isAvailabilityFailure {
-                if let agyAccount = await fetchAgyFallback() {
-                    return UsageLimitsSnapshot(
-                        readAt: Date(),
-                        cached: false,
-                        source: .agyCLI,
-                        accounts: [agyAccount],
-                        notices: [L10n.agyFallbackNotice(.resolve())]
-                    )
+            } catch let fetchError as UsageFetchError where fetchError.isAvailabilityFailure {
+                // T3 Code is not installed or offline: gracefully fall back to passive local providers
+                // (Claude statusline snapshots + Codex local sessions + opt-in Antigravity CLI).
+                if let standalone = try? await fetchStandaloneLimits(
+                    includeAgyCLI: allowAgyFallback,
+                    t3OfflineFallback: true
+                ) {
+                    return standalone
                 }
                 throw fetchError
             } catch {
                 throw error
             }
         }
+    }
 
-        if allowAgyFallback, let agyAccount = await fetchAgyFallback() {
-            return UsageLimitsSnapshot(
-                readAt: Date(),
-                cached: false,
-                source: .agyCLI,
-                accounts: [agyAccount]
+    private func fetchT3LimitsOnly() async throws -> UsageLimitsSnapshot {
+        guard let t3Path = Self.resolveBinary("t3") else {
+            throw UsageFetchError.binaryNotFound("t3")
+        }
+        let output = try await runner.run(executable: t3Path, arguments: ["usage", "limits"])
+        guard output.exitCode == 0 else {
+            let stderrText = String(data: output.stderr, encoding: .utf8) ?? ""
+            throw UsageFetchError.processFailed(
+                command: "t3",
+                exitCode: output.exitCode,
+                summary: Self.sanitizeDiagnostic(stderrText, exitCode: output.exitCode)
+            )
+        }
+        return try T3LimitsParser.parse(data: output.stdout)
+    }
+
+    private func fetchStandaloneLimits(
+        includeAgyCLI: Bool,
+        t3OfflineFallback: Bool
+    ) async throws -> UsageLimitsSnapshot {
+        try Task.checkCancellation()
+
+        // Passive local disk reads (zero network, zero credentials)
+        var accounts: [AccountUsage] = StandaloneLocalReader.readClaudeSnapshots()
+        if let codex = StandaloneLocalReader.readLatestCodexAccount() {
+            accounts.append(codex)
+        }
+
+        var usedAgy = false
+        if includeAgyCLI, let agyAccount = await fetchAgyFallback() {
+            accounts.append(agyAccount)
+            usedAgy = true
+        }
+
+        guard !accounts.isEmpty else {
+            throw UsageFetchError.processFailed(
+                command: "standalone",
+                exitCode: 1,
+                summary: L10n.standaloneNoSourcesError(.resolve())
             )
         }
 
-        throw UsageFetchError.binaryNotFound("t3")
+        let source: DataSourceKind
+        if usedAgy && accounts.count == 1 {
+            source = .agyCLI
+        } else {
+            source = .standalone
+        }
+
+        var notices: [String] = []
+        if t3OfflineFallback {
+            notices.append(
+                usedAgy && accounts.count == 1
+                    ? L10n.agyFallbackNotice(.resolve())
+                    : L10n.standaloneFallbackNotice(.resolve())
+            )
+        }
+
+        return UsageLimitsSnapshot(
+            readAt: Date(),
+            cached: false,
+            source: source,
+            accounts: accounts,
+            notices: notices
+        )
     }
 
     public func fetchWeeklyActivity(days: Int = 7) async throws -> WeeklyActivitySnapshot {

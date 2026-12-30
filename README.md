@@ -25,48 +25,55 @@ A lightweight native **macOS** menu bar and compact floating HUD app (**Swift 6 
 
 ---
 
-## How Subscriptions & Quotas Are Read (Architecture & ToS Safety)
+## How Subscriptions & Quotas Are Read (Works With or Without T3 Code)
 
 QuotaBar is designed so it **never** scrapes web UIs, **never** touches browser cookies/Keychain/OAuth tokens, and **never** makes direct HTTP requests to Anthropic, OpenAI, or Google (the Swift targets do not even import `URLSession`).
 
-### 1. Primary Source — T3 Code Local CLI (Default)
-QuotaBar runs T3 Code's official local CLI commands using a non-blocking, byte-capped, sanitized-environment subprocess runner (`SubprocessRunner`):
+You can switch data sources anytime in the footer menu (**Data source**: `Automatic (T3 → Local)`, `T3 Code`, or `Standalone (no T3)`).
 
-1. **Subscription limits & reset banks:**
-   ```sh
-   t3 usage limits
-   ```
-   - Per [T3 Code's CLI documentation](https://t3.codes/docs/usage#read-usage-from-the-cli), this reads **cached** subscription limits from the running local T3 Code server. It **never triggers extra provider polling** and **never consumes resets**.
-   - Automatically discovers every account configured in T3 Code (e.g., `Claude 1`, `Claude 2`, `Codex`, `Antigravity`), including:
-     - `driver` (`claudeAgent`, `codex`, `antigravity`), `displayName`, `email`, `plan`
-     - `limits.checkedAt` (used to detect stale cache)
-     - `limits.windows[]` (`id`, `kind`, `label`, `usedPercent`, `remainingPercent`, `resetsAt`, `windowDurationMins`)
-     - `limits.resetCredits` (`availableCount`, `nextExpiresAt`)
-   - Binary resolution checks `$HOME/.t3/bin/t3`, `$HOME/.local/bin/t3`, `/opt/homebrew/bin/t3`, `/usr/local/bin/t3`, and `/usr/bin/t3`.
+### Mode 1: T3 Code (Default when installed)
+When T3 Code is running locally, QuotaBar runs its official local CLI commands via a non-blocking, byte-capped, sanitized-environment runner (`SubprocessRunner`):
 
-2. **7-day token & API-equivalent cost breakdown:**
-   ```sh
-   t3 usage tokens --since YYYY-MM-DD --until YYYY-MM-DD
-   ```
-   - Reads local per-day UTC token buckets (`uncachedInputTokens`, `cachedInputTokens`, `cacheCreationTokens`, `outputTokens`, `costUsd`, `cacheSavingsUsd`) across the last 7 UTC days.
+1. **Subscription limits & reset banks:** `t3 usage limits`
+   - Reads **cached** limits from T3 Code's local server ([docs](https://t3.codes/docs/usage#read-usage-from-the-cli)) — **never triggers provider polling** and **never consumes resets**.
+   - Automatically discovers all configured accounts (`Claude 1`, `Claude 2`, `Codex`, `Antigravity`), including `limits.windows[]` and `limits.resetCredits`.
+2. **7-day token & API-equivalent breakdown:** `t3 usage tokens --since YYYY-MM-DD --until YYYY-MM-DD`
 
-### 2. Optional Fallback — Antigravity CLI (Opt-In, Disabled by Default)
-- If enabled explicitly in the footer menu (**Advanced → Antigravity CLI fallback if T3 offline**) and the local T3 Code server is unreachable, QuotaBar can run:
-  ```sh
-  agy usage --json
-  ```
-- Parses the official `status` / `command.data.groups[].buckets[]` (`remaining_fraction`, `reset_time`, `window_duration_mins`) response documented at [antigravity.google/docs/cli/commands/usage](https://antigravity.google/docs/cli/commands/usage/).
-- Kept **off by default** so QuotaBar never polls external provider endpoints automatically if T3 Code is closed.
+### Mode 2: Standalone (No T3 Code Required!)
+If you don't use T3 Code (or when T3 Code is closed in `Automatic` mode), QuotaBar combines **ToS-safe passive local sources**:
 
-### 3. Multi-Account Setup (e.g., Two Claude Accounts)
-QuotaBar automatically lists and numbers every account returned by `t3 usage limits`. To track two Claude subscriptions simultaneously, configure a second Claude provider instance in T3 Code (for example, `Claude 2` with an isolated `CLAUDE_CONFIG_DIR` such as `~/.claude-2`) — QuotaBar will automatically render `Claude 1` and `Claude 2` with `①` / `②` menu bar badges.
+| Provider | Standalone Source | Extra API calls? | Setup |
+|---|---|---|---|
+| **Codex CLI** | Passive tail-read of `~/.codex/sessions/YYYY/MM/DD/*.jsonl` (`token_count.rate_limits`) | **Zero** | Automatic (just use Codex CLI) |
+| **Claude Code** | Passive statusline snapshot files in `~/.config/quotabar/claude/*.json` | **Zero** | Run `./scripts/install-claude-hook.sh` and chain in `~/.claude/statusline.sh` |
+| **Antigravity CLI** | Official read-only `agy usage --json` ([docs](https://antigravity.google/docs/cli/commands/usage/)) | Opt-in (≥ 3 min cooldown) | Enable in footer menu (**Advanced → Antigravity CLI fallback**) |
+
+#### Setting up the passive Claude Code hook (Standalone)
+Claude Code already passes `rate_limits.five_hour` and `rate_limits.seven_day` to its statusline command on every turn. To feed QuotaBar passively (including multiple accounts via `CLAUDE_CONFIG_DIR`):
+
+```sh
+./scripts/install-claude-hook.sh
+```
+Then add these 4 lines to your `~/.claude/statusline.sh` (or use `~/.config/quotabar/claude-statusline-hook.sh` directly as your `statusLine` command):
+```sh
+quotabar_hook="$HOME/.config/quotabar/claude-statusline-hook.sh"
+if [ -x "$quotabar_hook" ]; then
+  printf '%s' "$input" | "$quotabar_hook" >/dev/null 2>&1 &
+fi
+```
+The hook writes **only** sanitized `rate_limits` metadata (no prompts, no workspace paths, no credentials) atomically to `~/.config/quotabar/claude/<account>.json`.
+
+### Multi-Account Setup (e.g., Two Claude Accounts)
+- **With T3 Code:** Configure a second Claude provider instance (e.g., `Claude 2` with `~/.claude-2`).
+- **Standalone:** The passive hook automatically separates accounts by `CLAUDE_CONFIG_DIR` (`~/.claude` → `Claude`, `~/.claude-2` → `Claude 2`).
+QuotaBar renders `①` / `②` badges automatically whenever multiple accounts share a provider.
 
 ---
 
 ## Requirements
 - **macOS 14.0+** (Sonoma or newer)
 - **Swift 6** / Xcode Command Line Tools (`xcode-select --install`)
-- **[T3 Code](https://t3.codes)** installed and running with at least one connected provider account
+- **Either** [T3 Code](https://t3.codes) **or** standalone local CLIs (`claude`, `codex`, and/or `agy`)
 
 ---
 

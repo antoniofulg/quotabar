@@ -481,4 +481,56 @@ struct QuotaBarCoreTests {
             Issue.record("Unexpected error on cancel: \(error)")
         }
     }
+
+    @Test("Standalone reader parses Claude passive statusline snapshot (epoch & ISO)")
+    func parsesStandaloneClaudeSnapshot() {
+        let json = """
+        {
+          "account_id": "claude-2",
+          "display_name": "Claude 2",
+          "updated_at": "2026-12-30T15:00:00Z",
+          "rate_limits": {
+            "five_hour": { "used_percentage": 18.5, "resets_at": 1798650000 },
+            "seven_day": { "used_percentage": 52.0, "resets_at": "2027-01-04T12:00:00Z" }
+          }
+        }
+        """
+        let account = StandaloneLocalReader.parseClaudeSnapshot(
+            data: Data(json.utf8),
+            fallbackName: "Claude",
+            fallbackDate: Date()
+        )
+        #expect(account != nil)
+        #expect(account?.driver == .claudeAgent)
+        #expect(account?.displayName == "Claude 2")
+        #expect(account?.windows.count == 2)
+        #expect(account?.windows[0].kind == .session)
+        #expect(abs((account?.windows[0].usedPercent ?? 0) - 18.5) < 0.01)
+        #expect(account?.windows[0].resetsAt != nil)
+        #expect(account?.windows[1].kind == .weekly)
+        #expect(abs((account?.windows[1].remainingPercent ?? 0) - 48.0) < 0.01)
+
+        // Missing rate_limits must return nil instead of fabricating 100%
+        #expect(StandaloneLocalReader.parseClaudeSnapshot(data: Data("{}".utf8), fallbackName: "Claude", fallbackDate: Date()) == nil)
+    }
+
+    @Test("Standalone reader extracts latest Codex rate_limits from rollout JSONL")
+    func parsesStandaloneCodexJSONL() {
+        let jsonl = """
+        {"type":"session_meta","timestamp":"2026-12-29T15:00:00Z","payload":{"id":"s1"}}
+        {"type":"event_msg","timestamp":"2026-12-29T15:10:00Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","plan_type":"pro","primary":{"used_percent":5.0,"window_minutes":10080,"resets_at":1799105575}}}}
+        {"type":"event_msg","timestamp":"2026-12-29T15:28:30.395Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","plan_type":"pro","primary":{"used_percent":15.0,"window_minutes":10080,"resets_at":1799105575},"secondary":{"used_percent":32.0,"window_minutes":300,"resets_at":1798570000}}}}
+        {"type":"response_item","timestamp":"2026-12-29T15:29:00Z","payload":{"role":"assistant"}}
+        """
+        let account = StandaloneLocalReader.parseCodexRateLimitsFromJSONL(data: Data(jsonl.utf8))
+        #expect(account != nil)
+        #expect(account?.driver == .codex)
+        #expect(account?.shortPlan == "Pro")
+        #expect(account?.windows.count == 2)
+        // Must pick the LATEST event (15.0%), not the earlier 5.0%
+        #expect(abs((account?.windows[0].usedPercent ?? 0) - 15.0) < 0.01)
+        #expect(account?.windows[0].kind == .weekly)
+        #expect(account?.windows[1].kind == .session)
+        #expect(abs((account?.windows[1].usedPercent ?? 0) - 32.0) < 0.01)
+    }
 }

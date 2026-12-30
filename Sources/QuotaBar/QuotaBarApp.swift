@@ -433,7 +433,10 @@ enum SnapshotExporter {
 
 /// Sanitized demo data provider used by default for `--snapshot` documentation screenshots.
 private struct DemoUsageService: UsageDataProviding {
-    func fetchLimits(allowAgyFallback: Bool) async throws -> UsageLimitsSnapshot {
+    func fetchLimits(
+        sourcePreference: DataSourcePreference,
+        allowAgyFallback: Bool
+    ) async throws -> UsageLimitsSnapshot {
         let now = Date()
         return UsageLimitsSnapshot(
             readAt: now,

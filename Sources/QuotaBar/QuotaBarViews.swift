@@ -842,6 +842,20 @@ private struct FooterBar: View {
                         }
                     }
                 }
+                Section(L10n.sectionDataSource(lang)) {
+                    ForEach(DataSourcePreference.allCases, id: \.self) { pref in
+                        Button {
+                            store.dataSourcePreference = pref
+                        } label: {
+                            HStack {
+                                Text(pref.label(in: lang))
+                                if store.dataSourcePreference == pref {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
                 Section(L10n.sectionAdvanced(lang)) {
                     Button {
                         store.allowAgyFallback.toggle()
