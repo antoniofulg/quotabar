@@ -3,6 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="QuotaBar"
+APP_VERSION="${APP_VERSION:-0.3.1}"
+APP_BUILD="${APP_BUILD:-4}"
 BUNDLE_ID="dev.quotabar.app"
 APP_DIR="$ROOT_DIR/dist/${APP_NAME}.app"
 
@@ -149,9 +151,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${APP_BUILD}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
