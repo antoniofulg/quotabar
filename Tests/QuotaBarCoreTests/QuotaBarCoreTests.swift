@@ -533,4 +533,21 @@ struct QuotaBarCoreTests {
         #expect(account?.windows[1].kind == .session)
         #expect(abs((account?.windows[1].usedPercent ?? 0) - 32.0) < 0.01)
     }
+
+    @Test("Formats reset clock unambiguously in 24h (22:00) and 12h (10:00 PM) across locales")
+    func formatsResetClock24hAnd12h() throws {
+        let brt = try #require(TimeZone(secondsFromGMT: -3 * 3600))
+        // 2026-12-30 15:40 BRT -> 18:40Z
+        let now = try #require(DateParser.parseISO8601("2026-12-30T18:40:00Z"))
+        // 2026-12-30 22:00 BRT -> 2026-12-31 01:00Z
+        let tenPM = try #require(DateParser.parseISO8601("2026-12-31T01:00:00Z"))
+        // 2026-12-31 08:05 BRT -> 2026-12-31 11:05Z
+        let morningTomorrow = try #require(DateParser.parseISO8601("2026-12-31T11:05:00Z"))
+
+        #expect(QuotaFormatter.resetSchedule(for: tenPM, now: now, timeZone: brt, language: .english, clockFormat: .h24) == "today 22:00")
+        #expect(QuotaFormatter.resetSchedule(for: tenPM, now: now, timeZone: brt, language: .english, clockFormat: .h12) == "today 10:00 PM")
+        #expect(QuotaFormatter.resetSchedule(for: tenPM, now: now, timeZone: brt, language: .portuguese, clockFormat: .h24) == "hoje 22:00")
+        #expect(QuotaFormatter.resetSchedule(for: morningTomorrow, now: now, timeZone: brt, language: .english, clockFormat: .h12) == "tomorrow 8:05 AM")
+        #expect(QuotaFormatter.resetSchedule(for: morningTomorrow, now: now, timeZone: brt, language: .english, clockFormat: .h24) == "tomorrow 08:05")
+    }
 }

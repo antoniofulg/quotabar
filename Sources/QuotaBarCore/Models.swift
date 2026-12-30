@@ -531,6 +531,15 @@ public struct WeeklyActivitySnapshot: Equatable, Sendable {
     }
 }
 
+public enum ClockFormatPreference: String, CaseIterable, Sendable, Equatable {
+    case h24
+    case h12
+
+    public func label(in language: AppLanguage) -> String {
+        L10n.clockFormatLabel(self, language)
+    }
+}
+
 public enum QuotaDisplayMode: String, CaseIterable, Sendable {
     case remaining
     case used

@@ -577,6 +577,21 @@ public enum L10n {
         }
     }
 
+    public static func sectionClockFormat(_ l: AppLanguage) -> String {
+        switch l {
+        case .portuguese: return "Formato de hora"
+        case .english: return "Time format"
+        case .spanish: return "Formato de hora"
+        }
+    }
+
+    public static func clockFormatLabel(_ pref: ClockFormatPreference, _ l: AppLanguage) -> String {
+        switch pref {
+        case .h24: return "24h (22:00)"
+        case .h12: return "12h (10:00 PM)"
+        }
+    }
+
     public static func sectionLanguage(_ l: AppLanguage) -> String {
         switch l {
         case .portuguese: return "Idioma"

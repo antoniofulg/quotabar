@@ -263,6 +263,7 @@ private struct LimitsTabView: View {
                             compactMode: store.compactMode,
                             warningThreshold: store.warningRemainingThreshold,
                             language: lang,
+                            clockFormat: store.clockFormat,
                             now: store.now
                         )
                     }
@@ -295,6 +296,7 @@ private struct AccountCardView: View {
     let compactMode: Bool
     let warningThreshold: Int
     let language: AppLanguage
+    let clockFormat: ClockFormatPreference
     let now: Date
 
     @State private var isHovered = false
@@ -340,7 +342,7 @@ private struct AccountCardView: View {
 
                 HStack(spacing: 5) {
                     if let credits = account.resetCredits {
-                        ResetBankPill(credits: credits, language: language, now: now)
+                        ResetBankPill(credits: credits, language: language, clockFormat: clockFormat, now: now)
                     }
 
                     if let badge = severity.badgeLabel(in: language) {
@@ -367,6 +369,7 @@ private struct AccountCardView: View {
                             compactMode: compactMode,
                             warningThreshold: warningThreshold,
                             language: language,
+                            clockFormat: clockFormat,
                             now: now
                         )
                     }
@@ -395,6 +398,7 @@ private struct AccountCardView: View {
 private struct ResetBankPill: View {
     let credits: ResetCredits
     let language: AppLanguage
+    let clockFormat: ClockFormatPreference
     let now: Date
 
     var body: some View {
@@ -426,7 +430,7 @@ private struct ResetBankPill: View {
     private func tooltipText(isStale: Bool) -> String {
         var expiryLine: String?
         if let exp = credits.nextExpiresAt, !isStale,
-           let schedule = QuotaFormatter.resetSchedule(for: exp, now: now, language: language) {
+           let schedule = QuotaFormatter.resetSchedule(for: exp, now: now, language: language, clockFormat: clockFormat) {
             let cd = QuotaFormatter.countdown(until: exp, now: now, language: language)
             expiryLine = "\(cd) (\(schedule))"
         }
@@ -467,6 +471,7 @@ private struct UsageWindowRow: View {
     let compactMode: Bool
     let warningThreshold: Int
     let language: AppLanguage
+    let clockFormat: ClockFormatPreference
     let now: Date
 
     @State private var isHovered = false
@@ -486,7 +491,12 @@ private struct UsageWindowRow: View {
             hasMalformedTimestamp: window.hasMalformedResetTimestamp,
             language: language
         )
-        let schedule = QuotaFormatter.resetSchedule(for: window.resetsAt, now: now, language: language)
+        let schedule = QuotaFormatter.resetSchedule(
+            for: window.resetsAt,
+            now: now,
+            language: language,
+            clockFormat: clockFormat
+        )
         let paceStatus = window.paceStatus(at: now)
         let windowLabel = window.localizedLabel(in: language)
 
@@ -822,6 +832,20 @@ private struct FooterBar: View {
                             HStack {
                                 Text(L10n.warningThresholdOption(pct, lang))
                                 if store.warningRemainingThreshold == pct {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
+                Section(L10n.sectionClockFormat(lang)) {
+                    ForEach(ClockFormatPreference.allCases, id: \.self) { pref in
+                        Button {
+                            store.clockFormat = pref
+                        } label: {
+                            HStack {
+                                Text(pref.label(in: lang))
+                                if store.clockFormat == pref {
                                     Image(systemName: "checkmark")
                                 }
                             }

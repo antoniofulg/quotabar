@@ -89,6 +89,12 @@ final class UsageStore {
         }
     }
 
+    var clockFormat: ClockFormatPreference {
+        didSet {
+            UserDefaults.standard.set(clockFormat.rawValue, forKey: Keys.clockFormat)
+        }
+    }
+
     var language: AppLanguage {
         languagePreference.resolved()
     }
@@ -120,6 +126,7 @@ final class UsageStore {
         static let allowAgyFallback = "QuotaBar.allowAgyFallback"
         static let dataSourcePreference = "QuotaBar.dataSourcePreference"
         static let languagePreference = "QuotaBar.languagePreference"
+        static let clockFormat = "QuotaBar.clockFormat"
     }
 
     init(service: any UsageDataProviding = CLIUsageService()) {
@@ -159,6 +166,12 @@ final class UsageStore {
             self.languagePreference = parsedLang
         } else {
             self.languagePreference = .system
+        }
+        if let rawClock = defaults.string(forKey: Keys.clockFormat),
+           let parsedClock = ClockFormatPreference(rawValue: rawClock) {
+            self.clockFormat = parsedClock
+        } else {
+            self.clockFormat = .h24
         }
     }
 

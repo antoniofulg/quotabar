@@ -49,7 +49,8 @@ public enum QuotaFormatter {
         for date: Date?,
         now: Date,
         timeZone: TimeZone = .current,
-        language: AppLanguage = .resolve()
+        language: AppLanguage = .resolve(),
+        clockFormat: ClockFormatPreference = .h24
     ) -> String? {
         guard let date, date > now else { return nil }
         let locale = language.locale
@@ -57,10 +58,7 @@ public enum QuotaFormatter {
         calendar.timeZone = timeZone
         calendar.locale = locale
 
-        let hourStyle = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
-            .hour(.twoDigits(amPM: .omitted))
-            .minute(.twoDigits)
-        let clock = date.formatted(hourStyle)
+        let clock = formatClock(date, timeZone: timeZone, calendar: calendar, clockFormat: clockFormat)
 
         if calendar.isDate(date, inSameDayAs: now) {
             return "\(L10n.today(language)) \(clock)"
@@ -76,6 +74,28 @@ public enum QuotaFormatter {
             .replacingOccurrences(of: ".", with: "")
             .lowercased()
         return "\(weekday) \(clock)"
+    }
+
+    public static func formatClock(
+        _ date: Date,
+        timeZone: TimeZone = .current,
+        calendar: Calendar = Calendar(identifier: .gregorian),
+        clockFormat: ClockFormatPreference = .h24
+    ) -> String {
+        var cal = calendar
+        cal.timeZone = timeZone
+        let comps = cal.dateComponents([.hour, .minute], from: date)
+        let hour24 = comps.hour ?? 0
+        let minute = comps.minute ?? 0
+
+        switch clockFormat {
+        case .h24:
+            return String(format: "%02d:%02d", hour24, minute)
+        case .h12:
+            let isPM = hour24 >= 12
+            let hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12
+            return String(format: "%d:%02d %@", hour12, minute, isPM ? "PM" : "AM")
+        }
     }
 
     public static func relativeAge(from date: Date?, now: Date, language: AppLanguage = .resolve()) -> String {
